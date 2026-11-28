@@ -24,6 +24,7 @@ export function AssetTable({
   emptyMessage,
   pendingFavorites = [],
   favoriteActionsDisabled = false,
+  selectionGroupId,
 }: {
   assets: Asset[];
   favorites: string[];
@@ -31,6 +32,7 @@ export function AssetTable({
   emptyMessage: string;
   pendingFavorites?: string[];
   favoriteActionsDisabled?: boolean;
+  selectionGroupId?: string;
 }) {
   return (
     <table className="w-full min-w-[640px] text-sm">
@@ -71,6 +73,7 @@ export function AssetTable({
               <Link
                 to="/activos/$symbol"
                 params={{ symbol: asset.symbol }}
+                search={{ groupId: selectionGroupId }}
                 className="font-semibold after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
               >
                 {asset.symbol}

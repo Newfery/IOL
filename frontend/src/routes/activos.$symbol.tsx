@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowDownRight, ArrowLeft, ArrowUpRight } from "lucide-react";
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -11,6 +11,9 @@ import { categoryForAsset } from "@/lib/categories";
 import { HISTORY_RANGES, historyForRange } from "@/lib/asset-history";
 
 export const Route = createFileRoute("/activos/$symbol")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    groupId: typeof search.groupId === "string" ? search.groupId : undefined,
+  }),
   head: ({ params }) => {
     const title = `Invertix — ${params.symbol} — Detalle del activo`;
     const description = `Cotización e historial de precios de ${params.symbol} en Invertix.`;
@@ -72,6 +75,8 @@ function CandleShape(props: unknown) {
 
 function AssetDetail() {
   const { symbol } = Route.useParams();
+  const { groupId } = Route.useSearch();
+  const navigate = useNavigate();
   const [asset, setAsset] = useState<Asset | null>(null);
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const [loading, setLoading] = useState(true);
@@ -157,7 +162,7 @@ function AssetDetail() {
       <main className="mx-auto max-w-7xl space-y-8 px-4 py-8 sm:px-6">
         {asset && category && (
           <Button asChild variant="outline">
-            <Link to="/operar/$categoria" params={{ categoria: category.slug }}>
+            <Link to="/operar/$categoria" params={{ categoria: category.slug }} search={{ groupId }}>
               <ArrowLeft /> Volver a {category.label}
             </Link>
           </Button>
@@ -188,7 +193,17 @@ function AssetDetail() {
                   {asset.change >= 0 ? <ArrowUpRight className="size-4" /> : <ArrowDownRight className="size-4" />}
                   {asset.change > 0 ? "+" : ""}{asset.change.toFixed(2)}% diaria
                 </p>
-                <Button onClick={() => setOrderOpen(true)}>Comprar / Vender</Button>
+                <Button
+                  onClick={() => {
+                    if (groupId) {
+                      void navigate({ to: "/grupos", search: { groupId, symbol: asset.symbol } });
+                    } else {
+                      setOrderOpen(true);
+                    }
+                  }}
+                >
+                  {groupId ? "Seleccionar" : "Comprar / Vender"}
+                </Button>
               </div>
             </section>
 

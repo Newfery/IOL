@@ -10,6 +10,9 @@ import { useAuth } from "@/lib/auth";
 import { useFavorites } from "@/lib/use-favorites";
 
 export const Route = createFileRoute("/operar")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    groupId: typeof search.groupId === "string" ? search.groupId : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Invertix — Invertir" },
@@ -28,6 +31,7 @@ export const Route = createFileRoute("/operar")({
 });
 
 function Investments() {
+  const { groupId } = Route.useSearch();
   const { user } = useAuth();
   const [assets, setAssets] = useState<Asset[]>([]);
   const [search, setSearch] = useState("");
@@ -71,6 +75,15 @@ function Investments() {
       <AppHeader />
       <main className="mx-auto max-w-7xl space-y-8 px-4 py-6 sm:px-6 sm:py-8">
         <section>
+          {groupId && (
+            <Link
+              to="/grupos"
+              search={{ groupId }}
+              className="mb-4 inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm text-muted-foreground hover:bg-muted"
+            >
+              Volver al grupo
+            </Link>
+          )}
           <h1 className="font-display text-2xl font-semibold">¿En qué querés invertir?</h1>
           <p className="mt-1 text-sm text-muted-foreground">Explorá las categorías o buscá un activo por nombre o símbolo.</p>
           <div className="relative mt-4 max-w-md">
@@ -91,6 +104,7 @@ function Investments() {
                   key={category.slug}
                   to="/operar/$categoria"
                   params={{ categoria: category.slug }}
+                  search={{ groupId }}
                   className="rounded-xl border border-border bg-card p-5 text-left transition-colors hover:bg-muted"
                 >
                   <Icon className="h-6 w-6 text-muted-foreground" />
@@ -117,6 +131,7 @@ function Investments() {
               emptyMessage="No hay activos que coincidan con la búsqueda."
               pendingFavorites={pendingFavorites}
               favoriteActionsDisabled={favoritesLoading || Boolean(favoritesLoadError)}
+              selectionGroupId={groupId}
             />
           </section>
         )}

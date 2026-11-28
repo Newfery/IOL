@@ -13,6 +13,9 @@ import { useFavorites } from "@/lib/use-favorites";
 const PAGE_SIZE = 20;
 
 export const Route = createFileRoute("/operar_/$categoria")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    groupId: typeof search.groupId === "string" ? search.groupId : undefined,
+  }),
   head: ({ params }) => {
     const category = findCategory(params.categoria);
     const title = `Invertix — ${category?.label ?? "Categoría no disponible"}`;
@@ -40,6 +43,7 @@ export const Route = createFileRoute("/operar_/$categoria")({
 
 function CategoryPage() {
   const { categoria } = Route.useParams();
+  const { groupId } = Route.useSearch();
   const category = findCategory(categoria);
   const { user } = useAuth();
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -106,11 +110,21 @@ function CategoryPage() {
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
         <Link
           to="/operar"
+          search={{ groupId }}
           className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm text-muted-foreground hover:bg-muted"
         >
           <ArrowLeft className="h-4 w-4" />
           Volver a Invertir
         </Link>
+        {groupId && (
+          <Link
+            to="/grupos"
+            search={{ groupId }}
+            className="ml-2 inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm text-muted-foreground hover:bg-muted"
+          >
+            Volver al grupo
+          </Link>
+        )}
 
         <section>
           <h1 className="font-display text-2xl font-semibold">{category?.label}</h1>
@@ -145,6 +159,7 @@ function CategoryPage() {
               emptyMessage={emptyMessage}
               pendingFavorites={pendingFavorites}
               favoriteActionsDisabled={favoritesLoading || Boolean(favoritesLoadError)}
+              selectionGroupId={groupId}
             />
           </section>
         )}
