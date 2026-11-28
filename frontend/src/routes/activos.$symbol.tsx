@@ -1,10 +1,11 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { ArrowDownRight, ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, ExternalLink } from "lucide-react";
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AppHeader } from "@/components/AppHeader";
 import { OrderDialog } from "@/components/OrderDialog";
 import { RequireAuth } from "@/components/RequireAuth";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
 import { getAssets, getHistory, type Asset, type HistoryPoint } from "@/lib/api";
 import { categoryForAsset } from "@/lib/categories";
@@ -47,6 +48,11 @@ const dateLabel = (value: string) =>
     month: "short",
     timeZone: "UTC",
   });
+const tradingViewChartUrl = (asset: Asset) => {
+  const symbol = asset.symbol.replace(/\.US$/i, "");
+  const tradingViewSymbol = asset.currency === "ARS" ? `BCBA:${symbol}` : symbol;
+  return `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tradingViewSymbol)}`;
+};
 
 type Candle = { open: number; high: number; low: number; price: number };
 
@@ -86,6 +92,7 @@ function AssetDetail() {
   const [orderOpen, setOrderOpen] = useState(false);
   const [chartType, setChartType] = useState<"line" | "candles">("line");
   const gradientId = useId();
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     let active = true;
@@ -256,7 +263,7 @@ function AssetDetail() {
                 <p role="alert" className="text-sm text-loss">{historyError}</p>
               ) : points.length > 1 ? (
                 <>
-                  <div className="h-80 w-full sm:h-96">
+                  <div className="-mx-4 h-80 w-[calc(100%+2rem)] sm:mx-0 sm:h-96 sm:w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <ComposedChart data={chartData} margin={{ top: 12, right: 12, bottom: 8, left: 0 }}>
                         <defs>
@@ -278,7 +285,7 @@ function AssetDetail() {
                         <YAxis
                           domain={["auto", "auto"]}
                           tickFormatter={(value: number) => value.toLocaleString("es-AR", { maximumFractionDigits: 0 })}
-                          width={72}
+                          width={isMobile ? 48 : 72}
                           stroke="var(--muted-foreground)"
                           tick={{ fontSize: 12 }}
                           tickLine={false}
@@ -342,6 +349,17 @@ function AssetDetail() {
                     : "No hay cotizaciones históricas disponibles para este período."}
                 </p>
               )}
+              <p className="text-xs text-muted-foreground">
+                <a
+                  href={tradingViewChartUrl(asset)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-primary hover:underline"
+                >
+                  Ver {asset.symbol} en TradingView
+                  <ExternalLink className="size-3" aria-hidden="true" />
+                </a>
+              </p>
             </section>
 
             <section className="border-t border-border pt-6">
