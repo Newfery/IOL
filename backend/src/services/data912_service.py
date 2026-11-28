@@ -18,6 +18,7 @@ from src.db.models.activos_model import Activo
 from src.db.models.activo_cotizacion_historica_model import ActivoCotizacionHistorica
 # Register the target of Activo.inversores_favoritos for SQLAlchemy.
 from src.db.models.inversor_model import Inversor
+from src.services.market_history import HistoricalQuote
 
 logger = logging.getLogger(__name__)
 
@@ -52,15 +53,6 @@ class Data912Quote:
     quote_date: date
 
 
-@dataclass(frozen=True)
-class Data912HistoricalQuote:
-    quote_date: date
-    price: Decimal
-    open: Decimal | None
-    high: Decimal | None
-    low: Decimal | None
-
-
 def _positive_decimal(value: object) -> Decimal | None:
     try:
         number = Decimal(str(value))
@@ -74,7 +66,7 @@ def _positive_decimal(value: object) -> Decimal | None:
 def parse_data912_history(
     payload: object,
     ticker: str,
-) -> list[Data912HistoricalQuote]:
+) -> list[HistoricalQuote]:
     if isinstance(payload, dict) and payload.get("Error"):
         raise Data912HistoryNotFoundError(
             f"Data912 no tiene historial para {ticker}: {payload['Error']}"
@@ -98,10 +90,16 @@ def parse_data912_history(
         open_price = _positive_decimal(item.get("o"))
         high = _positive_decimal(item.get("h"))
         low = _positive_decimal(item.get("l"))
-        if not all((open_price, high, low)):
+        if (
+            open_price is None
+            or high is None
+            or low is None
+            or low > min(open_price, price)
+            or high < max(open_price, price)
+        ):
             open_price = high = low = None
         try:
-            quotes.append(Data912HistoricalQuote(
+            quotes.append(HistoricalQuote(
                 quote_date=quote_date,
                 price=price.quantize(Decimal("0.000001")),
                 open=open_price.quantize(Decimal("0.000001")) if open_price else None,
@@ -117,14 +115,14 @@ def parse_data912_history(
 def parse_data912_bond_history(
     payload: object,
     ticker: str,
-) -> list[Data912HistoricalQuote]:
+) -> list[HistoricalQuote]:
     return parse_data912_history(payload, ticker)
 
 
 def fetch_data912_history(
     ticker: str,
     market: Literal["bonds", "cedears"],
-) -> list[Data912HistoricalQuote]:
+) -> list[HistoricalQuote]:
     url = f"{DATA912_BASE_URL}/historical/{market}/{quote(ticker, safe='')}"
     request = Request(
         url,
@@ -138,11 +136,11 @@ def fetch_data912_history(
     return parse_data912_history(payload, ticker)
 
 
-def fetch_data912_bond_history(ticker: str) -> list[Data912HistoricalQuote]:
+def fetch_data912_bond_history(ticker: str) -> list[HistoricalQuote]:
     return fetch_data912_history(ticker, "bonds")
 
 
-def fetch_data912_cedear_history(ticker: str) -> list[Data912HistoricalQuote]:
+def fetch_data912_cedear_history(ticker: str) -> list[HistoricalQuote]:
     normalized_ticker = ticker.strip().upper()
     market_ticker = DATA912_CEDEAR_TICKER_ALIASES.get(normalized_ticker, normalized_ticker)
     return fetch_data912_history(market_ticker, "cedears")

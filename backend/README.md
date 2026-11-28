@@ -90,14 +90,19 @@ que continúa desde ahí después de reiniciar el backend.
 ### Historial gráfico de CEDEARs
 
 El endpoint `GET /api/market/assets/{ticker}/history` consulta el historial
-local de CEDEARs en Data912 y lo combina con las cotizaciones guardadas. Si
-Data912 no tiene datos para un ticker o no responde, usa el historial diario de
-Yahoo Finance como alternativa.
+de CEDEARs en Data912 y lo combina con las cotizaciones guardadas. Si Data912 no
+tiene datos para un ticker o no responde, usa el historial diario de Yahoo
+Finance como alternativa.
 
-La integración de bonos requiere acceso autorizado a la API de renta fija de
-BYMA y su documentación técnica. No se usa un proveedor no oficial ni se
-inventan endpoints; hasta contar con ese acceso, los bonos existentes no se
-actualizan desde esta integración.
+### Historial gráfico de bonos
+
+El mismo endpoint intenta obtener velas diarias en este orden: Data912, el CSV
+público de históricos de Rava y Yahoo Finance. Solo considera suficiente el
+historial de un proveedor si devuelve al menos tres velas con apertura, máximo y
+mínimo válidos; si no, prueba el siguiente. Para Rava, el cierre se toma de la
+columna `ultimo` (la columna `cierre` puede venir en cero). Los datos dependen
+de la cobertura de cada proveedor: los rangos sin cotizaciones históricas no se
+rellenan ni se inventan.
 
 ## Funcionalidades del broker
 

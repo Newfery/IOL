@@ -28,11 +28,16 @@ from src.schemas.frontend_schema import (
 from src.services.operacion_service import OperacionService
 from src.services.dolar_service import DolarQuoteError, DolarQuoteService
 from src.services.data912_service import (
-    Data912HistoricalQuote,
     Data912HistoryNotFoundError,
     Data912ProviderError,
     fetch_data912_bond_history,
     fetch_data912_cedear_history,
+)
+from src.services.market_history import HistoricalQuote
+from src.services.rava_service import (
+    RavaHistoryNotFoundError,
+    RavaProviderError,
+    fetch_rava_bond_history,
 )
 from src.utils.errors import NotFoundError
 from src.utils.hash import hash_password, verify_password
@@ -42,12 +47,12 @@ logger = logging.getLogger(__name__)
 MIN_BOND_HISTORY_POINTS = 3
 
 
-def _merge_data912_history(
-    data912_history: list[Data912HistoricalQuote],
+def _merge_history(
+    provider_history: list[HistoricalQuote],
     stored_history: list[dict[str, str | float]],
 ) -> list[dict[str, str | float]]:
     points_by_date: dict[str, dict[str, str | float]] = {}
-    for quote in data912_history:
+    for quote in provider_history:
         point: dict[str, str | float] = {
             "date": quote.quote_date.isoformat(),
             "price": float(quote.price),
@@ -62,6 +67,17 @@ def _merge_data912_history(
     for point in stored_history:
         points_by_date.setdefault(str(point["date"]), point)
     return [points_by_date[day] for day in sorted(points_by_date)]
+
+
+def _count_valid_bond_candles(history: list[dict[str, str | float]]) -> int:
+    return sum(
+        all(point.get(key) is not None for key in ("open", "high", "low"))
+        for point in history
+    )
+
+
+def _has_sufficient_bond_history(history: list[dict[str, str | float]]) -> bool:
+    return _count_valid_bond_candles(history) >= MIN_BOND_HISTORY_POINTS
 
 
 def _group_payload(db: Session, group: GrupoDeInversion) -> dict:
@@ -151,9 +167,8 @@ def market_asset_history(symbol: str, db: Session = Depends(get_db)):
                     exc,
                 )
             else:
-                return _merge_data912_history(data912_history, stored_history)
+                return _merge_history(data912_history, stored_history)
         if asset.tipo == "bono":
-            data912_history = []
             try:
                 data912_history = fetch_data912_bond_history(ticker)
             except Data912HistoryNotFoundError as exc:
@@ -169,12 +184,37 @@ def market_asset_history(symbol: str, db: Session = Depends(get_db)):
                     exc,
                 )
             else:
-                merged_history = _merge_data912_history(data912_history, stored_history)
-                if len(merged_history) >= MIN_BOND_HISTORY_POINTS:
+                merged_history = _merge_history(data912_history, stored_history)
+                if _has_sufficient_bond_history(merged_history):
                     return merged_history
                 logger.warning(
-                    "Data912 devolvió solo %s cotizaciones para el bono %s; se probarán otras fuentes",
-                    len(merged_history),
+                    "Data912 devolvió solo %s velas OHLC válidas para el bono %s; se probarán otras fuentes",
+                    _count_valid_bond_candles(merged_history),
+                    ticker,
+                )
+                stored_history = merged_history
+
+            try:
+                rava_history = fetch_rava_bond_history(ticker)
+            except RavaHistoryNotFoundError as exc:
+                logger.warning(
+                    "Rava no tiene historial para el bono %s; se probará Yahoo Finance: %s",
+                    ticker,
+                    exc,
+                )
+            except RavaProviderError as exc:
+                logger.warning(
+                    "No se pudo consultar Rava para el bono %s; se probará Yahoo Finance: %s",
+                    ticker,
+                    exc,
+                )
+            else:
+                merged_history = _merge_history(rava_history, stored_history)
+                if _has_sufficient_bond_history(merged_history):
+                    return merged_history
+                logger.warning(
+                    "Rava devolvió solo %s velas OHLC válidas para el bono %s; se probará Yahoo Finance",
+                    _count_valid_bond_candles(merged_history),
                     ticker,
                 )
                 stored_history = merged_history
@@ -198,15 +238,23 @@ def market_asset_history(symbol: str, db: Session = Depends(get_db)):
         if stored_history:
             return stored_history
         raise NotFoundError(f"No se encontraron cotizaciones para {ticker}")
-    points_by_date = {}
+    points_by_date: dict[str, dict[str, str | float]] = {}
     for date, row in history.dropna(subset=["Close"]).iterrows():
-        point = {"date": date.isoformat(), "price": float(row["Close"])}
+        quote_day = date.isoformat()[:10]
+        point = {"date": quote_day, "price": float(row["Close"])}
         ohlc = row.reindex(["Open", "High", "Low"])
         if ohlc.notna().all():
             point.update({key.lower(): float(value) for key, value in ohlc.items()})
-        points_by_date[point["date"][:10]] = point
+        points_by_date[quote_day] = point
     for point in stored_history:
-        points_by_date[point["date"]] = point
+        quote_day = str(point["date"])
+        existing_point = points_by_date.get(quote_day)
+        if existing_point is None:
+            points_by_date[quote_day] = point
+        else:
+            for key in ("open", "high", "low"):
+                if key not in existing_point and key in point:
+                    existing_point[key] = point[key]
     return [points_by_date[day] for day in sorted(points_by_date)]
 
 

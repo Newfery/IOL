@@ -12,7 +12,6 @@ from src.db.models.activo_cotizacion_historica_model import ActivoCotizacionHist
 from src.routers.dashboard_router import market_asset_history
 from src.services.data912_service import (
     DATA912_ENDPOINTS,
-    Data912HistoricalQuote,
     Data912HistoryNotFoundError,
     Data912Quote,
     fetch_data912_cedear_history,
@@ -20,6 +19,10 @@ from src.services.data912_service import (
     parse_data912_quotes,
     sync_data912_quotes,
 )
+from src.services.market_history import HistoricalQuote
+from src.services.rava_service import RavaHistoryNotFoundError
+
+Data912HistoricalQuote = HistoricalQuote
 
 
 class Data912ServiceTests(unittest.TestCase):
@@ -58,6 +61,17 @@ class Data912ServiceTests(unittest.TestCase):
                 {"Error": "Nahh no tengo ese ticker loko"},
                 "UNKNOWN",
             )
+
+    def test_bond_history_parser_omits_inconsistent_ohlc(self):
+        quotes = parse_data912_bond_history(
+            [{"date": "2026-11-24", "o": "105", "h": "104", "l": "103", "c": "102"}],
+            "AL30",
+        )
+
+        self.assertEqual(quotes[0].price, Decimal("102.000000"))
+        self.assertIsNone(quotes[0].open)
+        self.assertIsNone(quotes[0].high)
+        self.assertIsNone(quotes[0].low)
 
     def test_fetch_cedear_history_uses_data912_cedear_endpoint(self):
         response = MagicMock()
@@ -168,11 +182,20 @@ class Data912ServiceTests(unittest.TestCase):
                     "src.routers.dashboard_router.fetch_data912_bond_history",
                     side_effect=Data912HistoryNotFoundError("Data912 no tiene historial"),
                 ),
+                patch(
+                    "src.routers.dashboard_router.fetch_rava_bond_history",
+                    side_effect=RavaHistoryNotFoundError("Rava sin historial"),
+                ),
                 patch("src.routers.dashboard_router.yf.Ticker") as yahoo_ticker,
             ):
                 yahoo_ticker.return_value.history.return_value = pd.DataFrame(
-                    {"Close": [104.0, 105.0]},
-                    index=pd.to_datetime(["2026-11-25", "2026-11-26"]),
+                    {
+                        "Open": [102.5, 103.5, 104.0],
+                        "High": [104.0, 104.0, 106.0],
+                        "Low": [101.0, 102.5, 103.5],
+                        "Close": [103.5, 104.0, 105.0],
+                    },
+                    index=pd.to_datetime(["2026-11-24", "2026-11-25", "2026-11-26"]),
                 )
                 quotes = market_asset_history("AL30", db)
             yahoo_ticker.assert_called_once_with("AL30.BA")
@@ -187,8 +210,92 @@ class Data912ServiceTests(unittest.TestCase):
             )
             self.assertEqual(
                 [quote["price"] for quote in quotes],
-                [102.0, 103.25, 104.0, 105.0],
+                [102.0, 103.5, 104.0, 105.0],
             )
+            self.assertEqual(
+                {key: quotes[1][key] for key in ("open", "high", "low")},
+                {"open": 102.5, "high": 104.0, "low": 101.0},
+            )
+        finally:
+            db.close()
+            engine.dispose()
+
+    def test_bond_history_uses_rava_when_data912_has_fewer_than_three_ohlc_candles(self):
+        engine = create_engine("sqlite:///:memory:")
+        Activo.__table__.create(engine)
+        ActivoCotizacionHistorica.__table__.create(engine)
+        db = sessionmaker(bind=engine)()
+        try:
+            db.add(Activo(
+                ticker="AL30",
+                nombre="Bono AL30",
+                tipo="bono",
+                moneda="ARS",
+                precio_actual=Decimal("103"),
+                nivel_riesgo=3,
+            ))
+            db.commit()
+            data912_history = [
+                HistoricalQuote(
+                    date(2026, 11, 21),
+                    Decimal("99"),
+                    None,
+                    None,
+                    None,
+                )
+            ]
+            rava_history = [
+                HistoricalQuote(
+                    date(2026, 11, 22),
+                    Decimal("101"),
+                    Decimal("100"),
+                    Decimal("102"),
+                    Decimal("99"),
+                ),
+                HistoricalQuote(
+                    date(2026, 11, 23),
+                    Decimal("102"),
+                    Decimal("100"),
+                    Decimal("103"),
+                    Decimal("99.5"),
+                ),
+                HistoricalQuote(
+                    date(2026, 11, 24),
+                    Decimal("103"),
+                    Decimal("102"),
+                    Decimal("104"),
+                    Decimal("101"),
+                ),
+            ]
+
+            with (
+                patch(
+                    "src.routers.dashboard_router.fetch_data912_bond_history",
+                    return_value=data912_history,
+                ) as data912,
+                patch(
+                    "src.routers.dashboard_router.fetch_rava_bond_history",
+                    return_value=rava_history,
+                ) as rava,
+                patch("src.routers.dashboard_router.yf.Ticker") as yahoo_ticker,
+            ):
+                quotes = market_asset_history("AL30", db)
+
+            data912.assert_called_once_with("AL30")
+            rava.assert_called_once_with("AL30")
+            yahoo_ticker.assert_not_called()
+            self.assertEqual(
+                [quote["date"] for quote in quotes],
+                [
+                    "2026-11-21",
+                    "2026-11-22",
+                    "2026-11-23",
+                    "2026-11-24",
+                ],
+            )
+            self.assertEqual(quotes[0], {"date": "2026-11-21", "price": 99.0})
+            self.assertEqual(quotes[-1]["open"], 102.0)
+            self.assertEqual(quotes[-1]["price"], 103.0)
         finally:
             db.close()
             engine.dispose()
@@ -324,8 +431,8 @@ class Data912ServiceTests(unittest.TestCase):
             self.assertEqual(
                 quotes,
                 [
-                    {"date": "2026-11-24T00:00:00", "price": 99.0},
-                    {"date": "2026-11-25T00:00:00", "price": 100.0},
+                    {"date": "2026-11-24", "price": 99.0},
+                    {"date": "2026-11-25", "price": 100.0},
                 ],
             )
         finally:
@@ -423,9 +530,18 @@ class Data912ServiceTests(unittest.TestCase):
                 auto_adjust=False,
             )
             self.assertEqual(len(quotes), 2)
-            self.assertEqual(quotes[0]["date"][:10], "2026-11-23")
+            self.assertEqual(quotes[0]["date"], "2026-11-23")
             self.assertEqual(quotes[0]["price"], 10.75)
-            self.assertEqual(quotes[1], {"date": "2026-11-24", "price": 13.0})
+            self.assertEqual(
+                quotes[1],
+                {
+                    "date": "2026-11-24",
+                    "price": 11.5,
+                    "open": 11.0,
+                    "high": 12.0,
+                    "low": 10.5,
+                },
+            )
         finally:
             db.close()
             engine.dispose()
