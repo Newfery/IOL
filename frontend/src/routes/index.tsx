@@ -3,9 +3,10 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { AppHeader } from "@/components/AppHeader";
 import { RequireAuth } from "@/components/RequireAuth";
-import { ArrowDownToLine, ArrowUpFromLine } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useAuth } from "@/lib/auth";
 import { createMovimiento, getAssets, getCuenta, getDolarQuotes, getPortfolio, type Asset, type Cuenta, type DolarQuotes, type Holding } from "@/lib/api";
 import { createAssetColorMap, getAssetColor } from "@/lib/asset-colors";
@@ -39,6 +40,8 @@ const signedMoney = (n: number, currency: "ARS" | "USD") => {
 
 function Home() {
   const { user } = useAuth();
+  const isMobile = useIsMobile();
+  const [investmentsPage, setInvestmentsPage] = useState(1);
   const [cuenta, setCuenta] = useState<Cuenta | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [holdings, setHoldings] = useState<Holding[]>([]);
@@ -109,6 +112,15 @@ function Home() {
     () => createAssetColorMap(rows.map((row) => row.symbol)),
     [rows],
   );
+  const investmentsPageSize = isMobile ? 4 : 6;
+  const investmentsPageCount = Math.ceil(rows.length / investmentsPageSize);
+  const currentInvestmentsPage = Math.min(investmentsPage, Math.max(1, investmentsPageCount));
+  const investmentsPageStart = (currentInvestmentsPage - 1) * investmentsPageSize;
+  const investmentPageRows = rows.slice(investmentsPageStart, investmentsPageStart + investmentsPageSize);
+
+  useEffect(() => {
+    setInvestmentsPage(1);
+  }, [investmentsPageSize]);
 
   function openMoneyDialog(action: "deposit" | "withdraw") {
     setMoneyAction(action);
@@ -257,7 +269,7 @@ function Home() {
                   </div>
                 </div>
                 <ul className="w-full divide-y divide-border text-sm" aria-label="Rendimiento de mis activos">
-                  {rows.map((r) => {
+                  {investmentPageRows.map((r) => {
                     return (
                       <li key={r.symbol} className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:py-5">
                         <span className="flex min-w-0 items-center gap-3">
@@ -281,6 +293,33 @@ function Home() {
                   })}
                 </ul>
               </div>
+              {investmentsPageCount > 1 && (
+                <nav aria-label="Paginación de mis inversiones" className="flex items-center justify-end gap-3">
+                  <span aria-live="polite" className="text-sm text-muted-foreground">
+                    Página {currentInvestmentsPage} de {investmentsPageCount}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="Página anterior"
+                    disabled={currentInvestmentsPage === 1}
+                    onClick={() => setInvestmentsPage(currentInvestmentsPage - 1)}
+                  >
+                    <ChevronLeft aria-hidden="true" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="Página siguiente"
+                    disabled={currentInvestmentsPage === investmentsPageCount}
+                    onClick={() => setInvestmentsPage(currentInvestmentsPage + 1)}
+                  >
+                    <ChevronRight aria-hidden="true" />
+                  </Button>
+                </nav>
+              )}
             </>
           )}
         </section>
