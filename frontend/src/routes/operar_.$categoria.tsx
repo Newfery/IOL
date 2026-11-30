@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { getAssets, type Asset } from "@/lib/api";
 import { findCategory } from "@/lib/categories";
 import { useAuth } from "@/lib/auth";
+import { getPaginationItems } from "@/lib/pagination";
 import { useFavorites } from "@/lib/use-favorites";
 
 const PAGE_SIZE = 20;
@@ -95,6 +96,7 @@ function CategoryPage() {
   const pageCount = Math.ceil(shown.length / PAGE_SIZE);
   const currentPage = Math.min(page, Math.max(1, pageCount));
   const pageAssets = shown.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const paginationItems = getPaginationItems(currentPage, pageCount);
   const emptyMessage = category?.type === "Favoritos" && !query
     ? "Todavía no tenés favoritos. Marcá activos con la estrella."
     : query
@@ -168,18 +170,12 @@ function CategoryPage() {
             <p aria-live="polite" className="text-sm text-muted-foreground">
               Mostrando {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, shown.length)} de {shown.length} activos
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-1">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                aria-label="Página anterior"
-                disabled={currentPage === 1}
-                onClick={() => setPage(currentPage - 1)}
-              >
-                <ChevronLeft aria-hidden="true" />
-                Anterior
-              </Button>
+            <div
+              role="group"
+              aria-label="Páginas de activos"
+              tabIndex={0}
+              className="flex w-full min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap pb-1 sm:hidden"
+            >
               {Array.from({ length: pageCount }, (_, index) => {
                 const pageNumber = index + 1;
                 return (
@@ -191,11 +187,55 @@ function CategoryPage() {
                     aria-label={`Página ${pageNumber}`}
                     aria-current={pageNumber === currentPage ? "page" : undefined}
                     onClick={() => setPage(pageNumber)}
+                    className="shrink-0"
                   >
                     {pageNumber}
                   </Button>
                 );
               })}
+            </div>
+            <div className="hidden flex-wrap items-center justify-center gap-1 sm:flex">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label="Página anterior"
+                disabled={currentPage === 1}
+                onClick={() => setPage(currentPage - 1)}
+              >
+                <ChevronLeft aria-hidden="true" />
+                Anterior
+              </Button>
+              {paginationItems.map((item) =>
+                item.type === "page" ? (
+                  <Button
+                    key={`page-${item.page}`}
+                    type="button"
+                    variant={item.page === currentPage ? "default" : "outline"}
+                    size="sm"
+                    aria-label={`Página ${item.page}`}
+                    aria-current={item.page === currentPage ? "page" : undefined}
+                    onClick={() => setPage(item.page)}
+                  >
+                    {item.page}
+                  </Button>
+                ) : (
+                  <Button
+                    key={`ellipsis-${item.direction}`}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-label={
+                      item.direction === "next"
+                        ? "Mostrar páginas siguientes"
+                        : "Mostrar páginas anteriores"
+                    }
+                    onClick={() => setPage(item.targetPage)}
+                  >
+                    ...
+                  </Button>
+                ),
+              )}
               <Button
                 type="button"
                 variant="outline"
