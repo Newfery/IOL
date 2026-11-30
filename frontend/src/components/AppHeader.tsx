@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChartPie, House, Menu, TrendingUp, Users, Wallet } from "lucide-react";
+import { ChartPie, House, Menu, TrendingUp, Users, Wallet, History } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
@@ -13,6 +13,7 @@ export function AppHeader() {
     { to: "/operar", label: "Invertir", icon: TrendingUp },
     { to: "/mis-inversiones", label: "Mis inversiones", icon: ChartPie },
     { to: "/mi-dinero", label: "Mi dinero", icon: Wallet },
+    { to: "/actividad", label: "Actividad", icon: History },
     { to: "/grupos", label: "Grupos de inversión", icon: Users },
   ] as const;
 
@@ -22,7 +23,7 @@ export function AppHeader() {
         <Link to="/" className="shrink-0 font-display text-xl font-bold tracking-tight sm:text-2xl">
           inverti<span className="text-primary">x</span>
         </Link>
-        <nav className="hidden items-center gap-4 text-sm text-muted-foreground lg:flex">
+        <nav className="hidden items-center gap-4 text-sm text-muted-foreground xl:flex">
           {links.map(({ to, label, icon: Icon, exact }) => (
             <Link
               key={to}
@@ -36,13 +37,13 @@ export function AppHeader() {
             </Link>
           ))}
         </nav>
-        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3 lg:ml-0">
+        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3 xl:ml-0">
           <Sheet>
             <SheetTrigger asChild>
               <button
                 type="button"
                 aria-label="Abrir menú de navegación"
-                className="inline-flex size-10 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-muted hover:text-foreground lg:hidden"
+                className="inline-flex size-10 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-muted hover:text-foreground xl:hidden"
               >
                 <Menu className="size-5" aria-hidden="true" />
               </button>

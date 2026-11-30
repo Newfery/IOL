@@ -6,6 +6,7 @@ import { AssetTable } from "@/components/AssetTable";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Button } from "@/components/ui/button";
 import { getAssets, type Asset } from "@/lib/api";
+import { sortAssets, type AssetSortOrder } from "@/lib/asset-sorting";
 import { findCategory } from "@/lib/categories";
 import { useAuth } from "@/lib/auth";
 import { getPaginationItems } from "@/lib/pagination";
@@ -49,6 +50,7 @@ function CategoryPage() {
   const { user } = useAuth();
   const [assets, setAssets] = useState<Asset[]>([]);
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<AssetSortOrder>("symbol-asc");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -88,11 +90,11 @@ function CategoryPage() {
     ? assets.filter((asset) => favorites.includes(asset.symbol))
     : assets.filter((asset) => category?.matches(asset) ?? false);
   const query = search.trim().toLowerCase();
-  const shown = categoryAssets.filter(
+  const shown = sortAssets(categoryAssets.filter(
     (asset) => !query
       || asset.symbol.toLowerCase().includes(query)
       || asset.name.toLowerCase().includes(query),
-  );
+  ), sort);
   const pageCount = Math.ceil(shown.length / PAGE_SIZE);
   const currentPage = Math.min(page, Math.max(1, pageCount));
   const pageAssets = shown.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -154,6 +156,7 @@ function CategoryPage() {
         )}
         {showTable && (
           <section className="overflow-x-auto rounded-lg border border-border bg-card">
+            <div className="flex justify-end border-b border-border p-3"><label className="flex items-center gap-2 text-xs text-muted-foreground">Ordenar<select value={sort} onChange={(event) => { setSort(event.target.value as AssetSortOrder); setPage(1); }} className="rounded border border-input bg-background px-2 py-1 text-sm text-foreground"><option value="symbol-asc">Símbolo (A-Z)</option><option value="symbol-desc">Símbolo (Z-A)</option><option value="price-asc">Precio (menor a mayor)</option><option value="price-desc">Precio (mayor a menor)</option><option value="change-asc">Variación (menor a mayor)</option><option value="change-desc">Variación (mayor a menor)</option></select></label></div>
             <AssetTable
               assets={pageAssets}
               favorites={favorites}

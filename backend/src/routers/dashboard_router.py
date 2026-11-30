@@ -17,6 +17,7 @@ from src.db.models.grupo_de_inversion_model import GrupoDeInversion
 from src.db.models.grupo_inversor_model import GrupoInversor
 from src.db.models.inversor_model import Inversor
 from src.db.models.operacion_model import Operacion
+from src.db.models.movimiento_model import Movimiento
 from src.db.models.tenencia_grupo_model import TenenciaGrupo
 from src.middlewares.auth_middleware import get_current_inversor
 from src.schemas.frontend_schema import (
@@ -382,6 +383,41 @@ def portfolio(db: Session = Depends(get_db), current: Inversor = Depends(get_cur
              "avgPrice": float(holding.precio_promedio),
              "currency": asset.moneda} for holding, asset in holdings]
 
+
+@router.get("/account/activity")
+def account_activity(db: Session = Depends(get_db), current: Inversor = Depends(get_current_inversor)):
+    account = db.query(Cuenta).filter_by(inversor_id=current.id).first()
+    if account is None:
+        raise NotFoundError("Cuenta no encontrada")
+    operations = db.query(Operacion, Activo).join(Activo, Activo.id == Operacion.activo_id).filter(
+        Operacion.cuenta_id == account.id
+    ).order_by(Operacion.fecha.desc()).all()
+    rows = []
+    for operation, asset in operations:
+        status_label = "En liquidación" if operation.tipo == "venta" and not operation.liquidacion_acreditada else operation.estado
+        rows.append({
+            "id": operation.id,
+            "date": operation.fecha.isoformat() if operation.fecha else "",
+            "kind": operation.tipo,
+            "description": f"{operation.tipo.title()} {asset.ticker} × {operation.cantidad}",
+            "currency": str(asset.moneda),
+            "amount": float(operation.total),
+            "commission": float(operation.comision),
+            "status": status_label,
+        })
+    movements = db.query(Movimiento).filter_by(cuenta_id=account.id).order_by(Movimiento.fecha.desc()).all()
+    for movement in movements:
+        rows.append({
+            "id": -movement.id,
+            "date": movement.fecha.isoformat() if movement.fecha else "",
+            "kind": movement.tipo,
+            "description": movement.descripcion or movement.tipo.title(),
+            "currency": movement.moneda,
+            "amount": float(movement.monto),
+            "commission": 0,
+            "status": "Acreditado",
+        })
+    return sorted(rows, key=lambda item: item["date"], reverse=True)
 
 @router.post("/orders", status_code=status.HTTP_201_CREATED)
 def create_order(payload: OrderRequest, db: Session = Depends(get_db), current: Inversor = Depends(get_current_inversor)):

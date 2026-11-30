@@ -220,3 +220,9 @@ El resto de los métodos (`GET`, `PUT`, `DELETE`) y los demás dominios (`produc
 4. `models` no salen del repository / service.
 5. `schemas` solo en routers.
 6. Al cliente siempre va un DTO, nunca un Model.
+
+## Historial de actividad
+
+`GET /api/account/activity` devuelve compras, ventas, depósitos, retiros y dividendos de la cuenta autenticada.
+
+Si una instalación anterior creó la tabla `price_alert`, aplicar una sola vez `src/db/migrations/016_remove_price_alerts.sql` para eliminarla.

@@ -5,6 +5,7 @@ import { AppHeader } from "@/components/AppHeader";
 import { AssetTable } from "@/components/AssetTable";
 import { RequireAuth } from "@/components/RequireAuth";
 import { getAssets, type Asset } from "@/lib/api";
+import { sortAssets, type AssetSortOrder } from "@/lib/asset-sorting";
 import { CATEGORIES } from "@/lib/categories";
 import { useAuth } from "@/lib/auth";
 import { useFavorites } from "@/lib/use-favorites";
@@ -35,6 +36,7 @@ function Investments() {
   const { user } = useAuth();
   const [assets, setAssets] = useState<Asset[]>([]);
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<AssetSortOrder>("symbol-asc");
   const [assetsLoading, setAssetsLoading] = useState(true);
   const [assetsError, setAssetsError] = useState("");
   const {
@@ -65,10 +67,10 @@ function Investments() {
   }, []);
 
   const query = search.trim().toLowerCase();
-  const results = assets.filter(
+  const results = sortAssets(assets.filter(
     (asset) => asset.symbol.toLowerCase().includes(query)
       || asset.name.toLowerCase().includes(query),
-  );
+  ), sort);
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -121,8 +123,9 @@ function Investments() {
         {favoritesError && <p role="alert" className="text-sm text-loss">{favoritesError}</p>}
         {query && !assetsLoading && !assetsError && (
           <section className="overflow-x-auto rounded-xl border border-border bg-card">
-            <div className="border-b border-border p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
               <h2 className="font-display text-lg font-semibold">Resultados de búsqueda</h2>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">Ordenar<select value={sort} onChange={(e) => setSort(e.target.value as AssetSortOrder)} className="rounded border border-input bg-background px-2 py-1 text-sm text-foreground"><option value="symbol-asc">Símbolo (A-Z)</option><option value="symbol-desc">Símbolo (Z-A)</option><option value="price-asc">Precio (menor a mayor)</option><option value="price-desc">Precio (mayor a menor)</option><option value="change-asc">Variación (menor a mayor)</option><option value="change-desc">Variación (mayor a menor)</option></select></label>
             </div>
             <AssetTable
               assets={results}

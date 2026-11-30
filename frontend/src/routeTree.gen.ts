@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ActividadRouteImport } from './routes/actividad'
 import { Route as GruposRouteImport } from './routes/grupos'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MiDineroRouteImport } from './routes/mi-dinero'
@@ -22,6 +23,11 @@ import { Route as OperarCategoriaRouteImport } from './routes/operar_.$categoria
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ActividadRoute = ActividadRouteImport.update({
+  id: '/actividad',
+  path: '/actividad',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GruposRoute = GruposRouteImport.update({
@@ -67,6 +73,7 @@ const OperarCategoriaRoute = OperarCategoriaRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/actividad': typeof ActividadRoute
   '/grupos': typeof GruposRoute
   '/login': typeof LoginRoute
   '/mi-dinero': typeof MiDineroRoute
@@ -78,6 +85,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/actividad': typeof ActividadRoute
   '/grupos': typeof GruposRoute
   '/login': typeof LoginRoute
   '/mi-dinero': typeof MiDineroRoute
@@ -90,6 +98,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/actividad': typeof ActividadRoute
   '/grupos': typeof GruposRoute
   '/login': typeof LoginRoute
   '/mi-dinero': typeof MiDineroRoute
@@ -103,6 +112,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/actividad'
     | '/grupos'
     | '/login'
     | '/mi-dinero'
@@ -114,6 +124,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/actividad'
     | '/grupos'
     | '/login'
     | '/mi-dinero'
@@ -125,6 +136,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/actividad'
     | '/grupos'
     | '/login'
     | '/mi-dinero'
@@ -137,6 +149,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ActividadRoute: typeof ActividadRoute
   GruposRoute: typeof GruposRoute
   LoginRoute: typeof LoginRoute
   MiDineroRoute: typeof MiDineroRoute
@@ -154,6 +167,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/actividad': {
+      id: '/actividad'
+      path: '/actividad'
+      fullPath: '/actividad'
+      preLoaderRoute: typeof ActividadRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/grupos': {
@@ -217,6 +237,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ActividadRoute: ActividadRoute,
   GruposRoute: GruposRoute,
   LoginRoute: LoginRoute,
   MiDineroRoute: MiDineroRoute,

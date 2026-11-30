@@ -116,3 +116,6 @@ export async function contributeToGroup(groupId: string, monto: number, moneda: 
   });
 }
 export async function groupBuy(groupId: string, ticker: string, cantidad: number): Promise<Group> { return request(`/api/grupos/${groupId}/operaciones`, { method: "POST", body: JSON.stringify({ ticker, cantidad }) }); }
+
+export type ActivityItem = { id: number; date: string; kind: string; description: string; currency: Moneda; amount: number; commission: number; status: string };
+export async function getActivity(): Promise<ActivityItem[]> { return request("/api/account/activity"); }
