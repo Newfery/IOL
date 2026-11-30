@@ -489,6 +489,7 @@ def contribute_group(group_id: int, payload: GroupContributionRequest, db: Sessi
 
 @router.post("/grupos/{group_id}/operaciones")
 def group_operation(group_id: int, payload: GroupOperationRequest, db: Session = Depends(get_db), current: Inversor = Depends(get_current_inversor)):
+    OperacionService.verificar_horario()
     group = db.get(GrupoDeInversion, group_id)
     if group is None: raise NotFoundError("Grupo no encontrado")
     if db.get(GrupoInversor, (group_id, current.id)) is None:

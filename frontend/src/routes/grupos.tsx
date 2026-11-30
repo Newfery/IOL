@@ -62,6 +62,7 @@ function Grupos() {
   const [symbol, setSymbol] = useState("");
   const [qty, setQty] = useState(1);
   const [msg, setMsg] = useState("");
+  const [buyError, setBuyError] = useState("");
   const [groupsLoading, setGroupsLoading] = useState(true);
   const [groupsError, setGroupsError] = useState("");
   const [assetsError, setAssetsError] = useState("");
@@ -165,12 +166,18 @@ function Grupos() {
   }
   async function onBuy() {
     if (!group || !asset) return;
+    setBuyError("");
+    setMsg("");
     try {
       await groupBuy(group.id, asset.symbol, qty);
       setMsg(`Compra grupal: ${qty} ${asset.symbol}.`);
       refresh();
-    } catch (e) {
-      setMsg((e as Error).message);
+    } catch (reason) {
+      setBuyError(
+        reason instanceof Error
+          ? reason.message
+          : "No se pudo comprar el activo para el grupo.",
+      );
     }
   }
 
@@ -394,6 +401,7 @@ function Grupos() {
                     </p>
                   )}
                   <button disabled={!asset} onClick={onBuy} className="mt-4 w-full rounded-md bg-gain py-2 font-semibold text-background disabled:cursor-not-allowed disabled:opacity-50">Comprar para el grupo</button>
+                  {buyError && <p role="alert" className="mt-2 text-sm text-loss">{buyError}</p>}
                 </div>
               </div>
 

@@ -18,6 +18,7 @@ from src.db.models.tenencia_grupo_model import TenenciaGrupo
 from src.routers.dashboard_router import contribute_group, group_operation, my_groups
 from src.schemas.frontend_schema import GroupContributionRequest, GroupOperationRequest
 from src.services.dolar_service import DolarQuoteError
+from src.services.operacion_service import OperacionService
 
 
 class GroupContributionRouteTests(unittest.TestCase):
@@ -88,10 +89,13 @@ class GroupContributionRouteTests(unittest.TestCase):
         self.db.add(asset)
         self.db.commit()
 
-        with patch(
-            "src.routers.dashboard_router._dolar_rate",
-            return_value=Decimal("1500"),
-        ) as quote_mock:
+        with (
+            patch.object(OperacionService, "verificar_horario"),
+            patch(
+                "src.routers.dashboard_router._dolar_rate",
+                return_value=Decimal("1500"),
+            ) as quote_mock,
+        ):
             response = group_operation(
                 self.group_id,
                 GroupOperationRequest(ticker="AAPL.US", cantidad=Decimal("2")),
@@ -105,6 +109,44 @@ class GroupContributionRouteTests(unittest.TestCase):
             [{"symbol": "AAPL.US", "qty": 2, "avgPrice": 10, "currency": "USD"}],
         )
         quote_mock.assert_called_once_with(self.db, None, "AL30", "AL30D", "mep")
+
+    def test_group_buy_checks_market_hours_before_processing(self):
+        asset = Activo(
+            ticker="TEST",
+            nombre="Test",
+            tipo="accion",
+            moneda="ARS",
+            precio_actual=Decimal("10.00"),
+            variacion_porcentual=Decimal("0"),
+            nivel_riesgo=1,
+            activo=True,
+        )
+        self.group.plata_disponible = Decimal("500.00")
+        self.db.add(asset)
+        self.db.commit()
+        closed_market = HTTPException(
+            status_code=400,
+            detail="El mercado opera de 11:00 a 17:00",
+        )
+
+        with patch.object(
+            OperacionService,
+            "verificar_horario",
+            side_effect=closed_market,
+        ) as verify_mock:
+            with self.assertRaises(HTTPException) as context:
+                group_operation(
+                    self.group_id,
+                    GroupOperationRequest(ticker="TEST", cantidad=Decimal("2")),
+                    self.db,
+                    self.investor,
+                )
+
+        self.assertIs(context.exception, closed_market)
+        verify_mock.assert_called_once_with()
+        self.db.refresh(self.group)
+        self.assertEqual(self.group.plata_disponible, Decimal("500.00"))
+        self.assertEqual(self.db.query(TenenciaGrupo).count(), 0)
 
     def test_group_does_not_buy_usd_asset_without_mep_quote(self):
         asset = Activo(
@@ -121,14 +163,18 @@ class GroupContributionRouteTests(unittest.TestCase):
         self.db.add(asset)
         self.db.commit()
 
-        with patch("src.routers.dashboard_router._dolar_rate", return_value=None):
-            with self.assertRaises(HTTPException) as context:
-                group_operation(
-                    self.group_id,
-                    GroupOperationRequest(ticker="ETF.US", cantidad=Decimal("2")),
-                    self.db,
-                    self.investor,
-                )
+        with patch.object(OperacionService, "verificar_horario"):
+            with patch("src.routers.dashboard_router._dolar_rate", return_value=None):
+                with self.assertRaises(HTTPException) as context:
+                    group_operation(
+                        self.group_id,
+                        GroupOperationRequest(
+                            ticker="ETF.US",
+                            cantidad=Decimal("2"),
+                        ),
+                        self.db,
+                        self.investor,
+                    )
 
         self.assertEqual(context.exception.status_code, 503)
         self.db.refresh(self.group)
