@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, status
 from sqlalchemy.orm import Session
 
 from src.db.connection import get_db
+from src.db.models.user_model import User
 from src.dtos.cotizacion_dto import CotizacionResponseDTO
 from src.dtos.activo_dto import (
     CreateActivoDTO,
@@ -15,6 +16,7 @@ from src.schemas.activos_schema import (
     UpdateActivoSchema
 )
 from src.schemas.precio_activo_schema import UpdatePrecioActivoSchema
+from src.middlewares.auth_middleware import get_current_admin
 from src.services.cotizacion_service import CotizacionService
 from src.services.activos_service import ActivoService
 from src.services.favoritos_service import FavoritosService
@@ -31,7 +33,11 @@ def get_cotizacion(
 
 
 @router.post("/", response_model=ActivoResponseDTO, status_code=status.HTTP_201_CREATED)
-def create_activo(payload: CreateActivoSchema, db: Session = Depends(get_db)):
+def create_activo(
+    payload: CreateActivoSchema,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(get_current_admin),
+):
     dto = CreateActivoDTO(**payload.model_dump())
     return ActivoService(db).create(dto)
 
@@ -73,6 +79,7 @@ def patch_precio_activo(
     activo_id: int,
     payload: UpdatePrecioActivoSchema,
     db: Session = Depends(get_db),
+    _admin: User = Depends(get_current_admin),
 ):
     result = ActivoService(db).update(
         activo_id,
@@ -90,7 +97,8 @@ def patch_precio_activo(
 def update_activo(
     activo_id: int,
     payload: CreateActivoSchema,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    _admin: User = Depends(get_current_admin),
 ):
     dto = UpdateActivoDTO(**payload.model_dump())
     result = ActivoService(db).update(activo_id, dto)
@@ -108,7 +116,8 @@ def update_activo(
 def patch_activo(
     activo_id: int,
     payload: UpdateActivoSchema,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    _admin: User = Depends(get_current_admin),
 ):
     dto = UpdateActivoDTO(**payload.model_dump(exclude_unset=True))
     result = ActivoService(db).update(activo_id, dto)
@@ -123,7 +132,11 @@ def patch_activo(
 
 
 @router.delete("/{activo_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_activo(activo_id: int, db: Session = Depends(get_db)):
+def delete_activo(
+    activo_id: int,
+    db: Session = Depends(get_db),
+    _admin: User = Depends(get_current_admin),
+):
     deleted = ActivoService(db).delete(activo_id)
 
     if not deleted:

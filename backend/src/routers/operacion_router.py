@@ -4,8 +4,13 @@ from datetime import datetime
 from typing import Optional
 
 from src.db.connection import get_db
+from src.db.models.inversor_model import Inversor
 from src.dtos.operacion_dto import OperacionCreate, OperacionResponse
 from src.mappers.operacion_mapper import OperacionMapper
+from src.middlewares.auth_middleware import (
+    get_current_inversor,
+    require_account_owner,
+)
 from src.repositories.operacion_repository import OperacionRepository
 from src.services.operacion_service import OperacionService
 
@@ -25,8 +30,10 @@ router = APIRouter(
 )
 def crear_operacion(
     dto: OperacionCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current: Inversor = Depends(get_current_inversor),
 ):
+    require_account_owner(db, dto.cuenta_id, current)
 
     # Comprueba qué tipo de operación quiere realizar el usuario
     if dto.tipo == "compra":
@@ -61,7 +68,8 @@ def crear_operacion(
 @router.get("/{operacion_id}", response_model=OperacionResponse)
 def obtener_operacion(
     operacion_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current: Inversor = Depends(get_current_inversor),
 ):
 
     # Busca la operación en la base de datos
@@ -74,6 +82,7 @@ def obtener_operacion(
             detail="Operacion no encontrada"
         )
 
+    require_account_owner(db, operacion.cuenta_id, current)
     return OperacionMapper.to_dto(operacion)
 
 
@@ -81,8 +90,10 @@ def obtener_operacion(
 @router.get("/cuenta/{cuenta_id}", response_model=list[OperacionResponse])
 def obtener_operaciones_cuenta(
     cuenta_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current: Inversor = Depends(get_current_inversor),
 ):
+    require_account_owner(db, cuenta_id, current)
 
     # Busca las operaciones de la cuenta
     operaciones = OperacionRepository.obtener_por_cuenta(db, cuenta_id)
@@ -99,8 +110,10 @@ def filtrar_operaciones(
     fecha_hasta: Optional[datetime] = None,
     tipo: Optional[str] = None,
     ticker: Optional[str] = None,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current: Inversor = Depends(get_current_inversor),
 ):
+    require_account_owner(db, cuenta_id, current)
 
     # Busca las operaciones aplicando los filtros
     operaciones = OperacionRepository.filtrar_operaciones(

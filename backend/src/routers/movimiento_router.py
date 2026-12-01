@@ -9,7 +9,10 @@ from src.dtos.movimiento_dto import (
     MovimientoResponseDTO,
     UpdateMovimientoDTO,
 )
-from src.middlewares.auth_middleware import get_current_inversor
+from src.middlewares.auth_middleware import (
+    get_current_inversor,
+    require_account_owner,
+)
 from src.schemas.movimiento_schema import (
     CreateMovimientoSchema,
     UpdateMovimientoSchema,
@@ -47,18 +50,34 @@ def create_movimiento(
 
 
 @router.get("/", response_model=list[MovimientoResponseDTO])
-def list_movimientos(db: Session = Depends(get_db)):
-    return MovimientoService(db).list_all()
+def list_movimientos(
+    db: Session = Depends(get_db),
+    current: Inversor = Depends(get_current_inversor),
+):
+    account_id = db.query(Cuenta.id).filter(
+        Cuenta.inversor_id == current.id
+    ).scalar()
+    if account_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Cuenta no encontrada",
+        )
+    return MovimientoService(db).list_by_account(account_id)
 
 
 @router.get("/{movimiento_id}", response_model=MovimientoResponseDTO)
-def get_movimiento(movimiento_id: int, db: Session = Depends(get_db)):
+def get_movimiento(
+    movimiento_id: int,
+    db: Session = Depends(get_db),
+    current: Inversor = Depends(get_current_inversor),
+):
     result = MovimientoService(db).get_by_id(movimiento_id)
     if result is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Movimiento no encontrado",
         )
+    require_account_owner(db, result.cuenta_id, current)
     return result
 
 
@@ -67,7 +86,15 @@ def replace_movimiento(
     movimiento_id: int,
     payload: CreateMovimientoSchema,
     db: Session = Depends(get_db),
+    current: Inversor = Depends(get_current_inversor),
 ):
+    existing = MovimientoService(db).get_by_id(movimiento_id)
+    if existing is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Movimiento no encontrado",
+        )
+    require_account_owner(db, existing.cuenta_id, current)
     dto = UpdateMovimientoDTO(**payload.model_dump())
     result = MovimientoService(db).update(movimiento_id, dto)
     if result is None:
@@ -83,7 +110,15 @@ def update_movimiento(
     movimiento_id: int,
     payload: UpdateMovimientoSchema,
     db: Session = Depends(get_db),
+    current: Inversor = Depends(get_current_inversor),
 ):
+    existing = MovimientoService(db).get_by_id(movimiento_id)
+    if existing is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Movimiento no encontrado",
+        )
+    require_account_owner(db, existing.cuenta_id, current)
     dto = UpdateMovimientoDTO(**payload.model_dump(exclude_unset=True))
     result = MovimientoService(db).update(movimiento_id, dto)
     if result is None:
@@ -98,7 +133,18 @@ def update_movimiento(
     "/{movimiento_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-def delete_movimiento(movimiento_id: int, db: Session = Depends(get_db)):
+def delete_movimiento(
+    movimiento_id: int,
+    db: Session = Depends(get_db),
+    current: Inversor = Depends(get_current_inversor),
+):
+    existing = MovimientoService(db).get_by_id(movimiento_id)
+    if existing is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Movimiento no encontrado",
+        )
+    require_account_owner(db, existing.cuenta_id, current)
     deleted = MovimientoService(db).delete(movimiento_id)
     if not deleted:
         raise HTTPException(

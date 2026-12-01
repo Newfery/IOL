@@ -3,6 +3,11 @@ from sqlalchemy.orm import Session
 
 from src.db.connection import get_db
 from src.dtos.inversor_dto import CreateInversorDTO, UpdateInversorDTO, InversorResponseDTO
+from src.db.models.inversor_model import Inversor
+from src.middlewares.auth_middleware import (
+    get_current_inversor,
+    require_inversor_owner,
+)
 from src.schemas.inversor_schema import CreateInversorSchema, UpdateInversorSchema
 from src.services.inversor_service import InversorService
 
@@ -22,7 +27,12 @@ def create_inversor(payload: CreateInversorSchema, db: Session = Depends(get_db)
 
 
 @router.get("/{inversor_id}", response_model=InversorResponseDTO)
-def get_inversor(inversor_id: int, db: Session = Depends(get_db)):
+def get_inversor(
+    inversor_id: int,
+    db: Session = Depends(get_db),
+    current: Inversor = Depends(get_current_inversor),
+):
+    require_inversor_owner(inversor_id, current)
     result = InversorService(db).get_by_id(inversor_id)
     if result is None:
         raise HTTPException(
@@ -33,7 +43,13 @@ def get_inversor(inversor_id: int, db: Session = Depends(get_db)):
 
 
 @router.put("/{inversor_id}", response_model=InversorResponseDTO)
-def update_inversor(inversor_id: int, payload: CreateInversorSchema, db: Session = Depends(get_db)):
+def update_inversor(
+    inversor_id: int,
+    payload: CreateInversorSchema,
+    db: Session = Depends(get_db),
+    current: Inversor = Depends(get_current_inversor),
+):
+    require_inversor_owner(inversor_id, current)
     dto = UpdateInversorDTO(**payload.model_dump())
     result = InversorService(db).update(inversor_id, dto)
     if result is None:
@@ -45,7 +61,13 @@ def update_inversor(inversor_id: int, payload: CreateInversorSchema, db: Session
 
 
 @router.patch("/{inversor_id}", response_model=InversorResponseDTO)
-def patch_inversor(inversor_id: int, payload: UpdateInversorSchema, db: Session = Depends(get_db)):
+def patch_inversor(
+    inversor_id: int,
+    payload: UpdateInversorSchema,
+    db: Session = Depends(get_db),
+    current: Inversor = Depends(get_current_inversor),
+):
+    require_inversor_owner(inversor_id, current)
     dto = UpdateInversorDTO(**payload.model_dump(exclude_unset=True))
     result = InversorService(db).update(inversor_id, dto)
     if result is None:
@@ -61,7 +83,9 @@ def patch_perfil_riesgo(
     inversor_id: int,
     payload: UpdateInversorSchema,
     db: Session = Depends(get_db),
+    current: Inversor = Depends(get_current_inversor),
 ):
+    require_inversor_owner(inversor_id, current)
     if payload.perfil_riesgo is None or payload.model_fields_set != {"perfil_riesgo"}:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -80,7 +104,12 @@ def patch_perfil_riesgo(
 
 
 @router.delete("/{inversor_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_inversor(inversor_id: int, db: Session = Depends(get_db)):
+def delete_inversor(
+    inversor_id: int,
+    db: Session = Depends(get_db),
+    current: Inversor = Depends(get_current_inversor),
+):
+    require_inversor_owner(inversor_id, current)
     deleted = InversorService(db).delete(inversor_id)
     if not deleted:
         raise HTTPException(

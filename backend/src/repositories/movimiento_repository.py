@@ -49,6 +49,14 @@ class MovimientoRepository:
     def list_all(self) -> list[Movimiento]:
         return self.db.query(Movimiento).all()
 
+    def list_by_account(self, cuenta_id: int) -> list[Movimiento]:
+        return (
+            self.db.query(Movimiento)
+            .filter(Movimiento.cuenta_id == cuenta_id)
+            .order_by(Movimiento.fecha.desc())
+            .all()
+        )
+
     def update(self, movimiento_id: int, **fields: object) -> Movimiento | None:
         movimiento = self.find_by_id(movimiento_id)
         if movimiento is None:

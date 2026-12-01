@@ -68,6 +68,14 @@ class MovimientoService:
             for movimiento in self.repo.list_all()
         ]
 
+    def list_by_account(
+        self, cuenta_id: int
+    ) -> list[MovimientoResponseDTO]:
+        return [
+            to_movimiento_response(movimiento)
+            for movimiento in self.repo.list_by_account(cuenta_id)
+        ]
+
     def update(
         self,
         movimiento_id: int,
