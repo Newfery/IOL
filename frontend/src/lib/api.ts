@@ -40,6 +40,17 @@ export type Asset = {
 export type Holding = { symbol: string; qty: number; avgPrice: number; currency: Moneda };
 export type Favorite = { inversor_id: number; activo_id: number };
 export type Order = { symbol: string; side: "buy" | "sell"; qty: number; price: number };
+export type OrderExecution = {
+  ok: boolean;
+  id: string;
+  side: Order["side"];
+  qty: number;
+  price: number;
+  amount: number;
+  commission: number;
+  total: number;
+  currency: Moneda;
+};
 export type HistoryPoint = {
   date: string;
   price: number;
@@ -113,7 +124,7 @@ export async function createMovimiento(movimiento: CreateMovimientoRequest): Pro
 export async function getPlazos(): Promise<Array<{ label: string; detalle: string; ars: number; usd: number }>> { return request("/api/cuenta/plazos"); }
 export async function getOrdenesPendientes(): Promise<Array<{ desc: string; ars: number; usd: number }>> { return request("/api/ordenes/pendientes"); }
 export async function getPortfolio(): Promise<Holding[]> { return request("/api/portfolio"); }
-export async function placeOrder(order: Order): Promise<{ ok: boolean; id: string }> { return request("/api/orders", { method: "POST", body: JSON.stringify(order) }); }
+export async function placeOrder(order: Order): Promise<OrderExecution> { return request("/api/orders", { method: "POST", body: JSON.stringify(order) }); }
 export async function getGroups(): Promise<Group[]> { return request("/api/grupos"); }
 export async function createGroup(nombre: string, password: string): Promise<Group> { return request("/api/grupos", { method: "POST", body: JSON.stringify({ nombre, password }) }); }
 export async function joinGroup(nombre: string, password: string): Promise<Group> { return request("/api/grupos/unirse", { method: "POST", body: JSON.stringify({ nombre, password }) }); }

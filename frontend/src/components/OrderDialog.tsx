@@ -1,13 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 import { X } from "lucide-react";
-import { getBalance, getPortfolio, placeOrder, type Asset, type Holding } from "@/lib/api";
+import {
+  getBalance,
+  getPortfolio,
+  placeOrder,
+  type Asset,
+  type Holding,
+  type OrderExecution,
+} from "@/lib/api";
 
-const fmt = (value: number, asset: Asset) =>
+const fmtCurrency = (value: number, currency: Asset["currency"]) =>
   value.toLocaleString("es-AR", {
     style: "currency",
-    currency: asset.currency,
+    currency,
     maximumFractionDigits: 2,
   });
+
+const fmt = (value: number, asset: Asset) => fmtCurrency(value, asset.currency);
+
+const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 
 export function OrderDialog({ asset, onClose }: { asset: Asset; onClose: () => void }) {
   const [side, setSide] = useState<"buy" | "sell">("buy");
@@ -15,7 +26,7 @@ export function OrderDialog({ asset, onClose }: { asset: Asset; onClose: () => v
   const qty = Math.max(0, Math.floor(Number(qtyText) || 0));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [execution, setExecution] = useState<OrderExecution | null>(null);
   const [balance, setBalance] = useState<{ ars: number; usd: number } | null>(null);
   const [holding, setHolding] = useState<Holding | null>(null);
   const [loadingAvailability, setLoadingAvailability] = useState(true);
@@ -44,6 +55,13 @@ export function OrderDialog({ asset, onClose }: { asset: Asset; onClose: () => v
   const availableText = side === "buy"
     ? fmt(availableCash, asset)
     : `${availableUnits} unidad${availableUnits === 1 ? "" : "es"}`;
+  const estimatedAmount = asset.price * qty;
+  const estimatedCommission = roundMoney(estimatedAmount * 0.005);
+  const estimatedTotal = roundMoney(
+    side === "buy"
+      ? estimatedAmount + estimatedCommission
+      : estimatedAmount - estimatedCommission,
+  );
 
   async function submit() {
     if (qty < 1) {
@@ -58,18 +76,18 @@ export function OrderDialog({ asset, onClose }: { asset: Asset; onClose: () => v
       setError(`Solo tenés ${availableUnits} unidad${availableUnits === 1 ? "" : "es"} de ${asset.symbol}.`);
       return;
     }
-    if (side === "buy" && qty * asset.price * 1.005 > availableCash) {
+    if (side === "buy" && estimatedTotal > availableCash) {
       setError(`No tenés suficiente saldo disponible para comprar ${qty} unidad${qty === 1 ? "" : "es"}.`);
       return;
     }
 
     setSubmitting(true);
     setError("");
-    setMessage("");
+    setExecution(null);
     try {
-      await placeOrder({ symbol: asset.symbol, side, qty, price: asset.price });
+      const result = await placeOrder({ symbol: asset.symbol, side, qty, price: asset.price });
       await loadAvailability();
-      setMessage(`Orden ejecutada (${side === "buy" ? "compra" : "venta"} ${qty} ${asset.symbol}).`);
+      setExecution(result);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "No se pudo ejecutar la orden.");
     } finally {
@@ -154,9 +172,19 @@ export function OrderDialog({ asset, onClose }: { asset: Asset; onClose: () => v
             Máximo
           </button>
         </div>
-        <div className="mt-3 flex justify-between text-sm">
-          <span className="text-muted-foreground">Total estimado</span>
-          <span className="font-mono">{fmt(asset.price * qty, asset)}</span>
+        <div className="mt-3 space-y-1.5 border-t border-border pt-3 text-sm">
+          <div className="flex justify-between gap-3">
+            <span className="text-muted-foreground">Importe</span>
+            <span className="font-mono">{fmt(estimatedAmount, asset)}</span>
+          </div>
+          <div className="flex justify-between gap-3">
+            <span className="text-muted-foreground">Comisión (0,5%)</span>
+            <span className="font-mono">{fmt(estimatedCommission, asset)}</span>
+          </div>
+          <div className="flex justify-between gap-3 font-semibold">
+            <span>{side === "buy" ? "Débito total estimado" : "Acreditación neta estimada"}</span>
+            <span className="font-mono">{fmt(estimatedTotal, asset)}</span>
+          </div>
         </div>
         <button
           type="button"
@@ -167,7 +195,29 @@ export function OrderDialog({ asset, onClose }: { asset: Asset; onClose: () => v
           {submitting ? "Procesando..." : "Confirmar orden"}
         </button>
         {error && <p role="alert" className="mt-3 text-xs text-loss">{error}</p>}
-        {message && <p role="status" className="mt-3 text-xs text-gain">{message}</p>}
+        {execution && (
+          <div role="status" className="mt-3 space-y-1 rounded-md bg-muted p-3 text-xs">
+            <p className="font-semibold text-gain">
+              Orden ejecutada ({execution.side === "buy" ? "compra" : "venta"} {execution.qty} {asset.symbol}).
+            </p>
+            <p className="flex justify-between gap-3">
+              <span className="text-muted-foreground">Cotización aplicada por el servidor</span>
+              <span className="font-mono">{fmtCurrency(execution.price, execution.currency)} / unidad</span>
+            </p>
+            <p className="flex justify-between gap-3">
+              <span className="text-muted-foreground">Importe ejecutado</span>
+              <span className="font-mono">{fmtCurrency(execution.amount, execution.currency)}</span>
+            </p>
+            <p className="flex justify-between gap-3">
+              <span className="text-muted-foreground">Comisión ejecutada</span>
+              <span className="font-mono">{fmtCurrency(execution.commission, execution.currency)}</span>
+            </p>
+            <p className="flex justify-between gap-3 font-semibold">
+              <span>{execution.side === "buy" ? "Débito total" : "Acreditación neta"}</span>
+              <span className="font-mono">{fmtCurrency(execution.total, execution.currency)}</span>
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

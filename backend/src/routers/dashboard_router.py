@@ -431,7 +431,17 @@ def create_order(payload: OrderRequest, db: Session = Depends(get_db), current: 
         raise NotFoundError("Cuenta o activo no encontrado")
     operation = (OperacionService.comprar if side == "buy" else OperacionService.vender)(
         db, account.id, asset.id, qty)
-    return {"ok": True, "id": str(operation.id)}
+    return {
+        "ok": True,
+        "id": str(operation.id),
+        "side": side,
+        "qty": operation.cantidad,
+        "price": operation.precio_unitario,
+        "amount": operation.cantidad * operation.precio_unitario,
+        "commission": operation.comision,
+        "total": operation.total,
+        "currency": asset.moneda,
+    }
 
 
 @router.get("/grupos")
