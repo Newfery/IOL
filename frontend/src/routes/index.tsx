@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAuth } from "@/lib/auth";
-import { createMovimiento, getAssets, getCuenta, getDolarQuotes, getPortfolio, type Asset, type Cuenta, type DolarQuotes, type Holding } from "@/lib/api";
+import { createMovimiento, getAssets, getCuenta, getDolarQuotes, getGananciasRealizadas, getPortfolio, type Asset, type Cuenta, type DolarQuotes, type GananciaRealizada, type Holding } from "@/lib/api";
 import { createAssetColorMap, getAssetColor } from "@/lib/asset-colors";
 
 export const Route = createFileRoute("/")({
@@ -45,6 +45,7 @@ function Home() {
   const [cuenta, setCuenta] = useState<Cuenta | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [holdings, setHoldings] = useState<Holding[]>([]);
+  const [realizedGains, setRealizedGains] = useState<GananciaRealizada[]>([]);
   const [quotes, setQuotes] = useState<DolarQuotes>({ mep: null, ccl: null });
   const [quoteError, setQuoteError] = useState(false);
   const [moneda, setMoneda] = useState<Moneda>("ARS");
@@ -57,7 +58,10 @@ function Home() {
 
   useEffect(() => {
     if (!user) return;
-    getCuenta(user.id).then(setCuenta);
+    getCuenta(user.id).then((value) => {
+      setCuenta(value);
+      getGananciasRealizadas(value.id).then((result) => setRealizedGains(result.ganancias_por_anio));
+    });
     getAssets().then(setAssets);
     getPortfolio().then(setHoldings);
     getDolarQuotes()
@@ -99,6 +103,19 @@ function Home() {
     ((cuenta.saldo_usd === 0 && !rows.some((r) => r.currency === "USD")) ||
       (quotes.mep !== null && quotes.mep > 0));
   const totalPnl = rows.reduce((s, r) => s + r.pnlArs, 0);
+  const unrealizedArs = rows.reduce((s, r) => s + (r.currency === "ARS" ? r.pnl : 0), 0);
+  const unrealizedUsd = rows.reduce((s, r) => s + (r.currency === "USD" ? r.pnl : 0), 0);
+  const realizedArs = realizedGains
+    .filter((gain) => gain.moneda === "ARS")
+    .reduce((sum, gain) => sum + gain.resultado_realizado, 0);
+  const realizedUsd = realizedGains
+    .filter((gain) => gain.moneda === "USD")
+    .reduce((sum, gain) => sum + gain.resultado_realizado, 0);
+  const totalArsPnl = unrealizedArs + realizedArs;
+  const totalUsdPnl = unrealizedUsd + realizedUsd;
+  const realizedPeriod = realizedGains.length
+    ? `${Math.min(...realizedGains.map((gain) => gain.anio))}–${Math.max(...realizedGains.map((gain) => gain.anio))}`
+    : "Desde el inicio";
   const conversionRate = moneda === "MEP" ? quotes.mep : quotes.ccl;
   const shownTotal = !totalReady
     ? "—"
@@ -176,9 +193,21 @@ function Home() {
             <div>
               <p className="text-xs uppercase tracking-wide text-muted-foreground">Total</p>
               <p className="mt-2 break-all font-display text-3xl font-semibold leading-tight sm:text-4xl">{shownTotal}</p>
-              <p className={`mt-1 text-sm ${totalPnl >= 0 ? "text-gain" : "text-loss"}`}>
-                Rend. acumulado {totalPnl >= 0 ? "+" : ""}{ars(totalPnl)}
-              </p>
+              <div className="mt-3">
+                <p className="text-xs text-muted-foreground">Rendimiento</p>
+                <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+                  {(realizedGains.some((gain) => gain.moneda === "ARS") || rows.some((r) => r.currency === "ARS")) && (
+                    <p className={`text-sm font-semibold ${totalArsPnl >= 0 ? "text-gain" : "text-loss"}`}>
+                      {totalArsPnl >= 0 ? "+" : "-"}{ars(Math.abs(totalArsPnl))} <span className="text-xs font-normal text-muted-foreground">ARS</span>
+                    </p>
+                  )}
+                  {(realizedGains.some((gain) => gain.moneda === "USD") || rows.some((r) => r.currency === "USD")) && (
+                    <p className={`text-sm font-semibold ${totalUsdPnl >= 0 ? "text-gain" : "text-loss"}`}>
+                      {totalUsdPnl >= 0 ? "+" : "-"}{usd(Math.abs(totalUsdPnl))} <span className="text-xs font-normal text-muted-foreground">USD</span>
+                    </p>
+                  )}
+                </div>
+              </div>
               {cuenta && !totalReady && quoteError && (
                 <p className="mt-1 text-sm text-loss">No se pudo obtener la cotización MEP para calcular el total.</p>
               )}

@@ -53,6 +53,11 @@ export type RegisterInvestorRequest = Pick<Inversor, "email" | "nombre" | "cuit"
   password: string;
 };
 export type Cuenta = { id: number; inversor_id: number; numero_comitente: string; saldo_ars: number; saldo_usd: number };
+export type GananciaRealizada = { anio: number; moneda: "ARS" | "USD"; resultado_realizado: number };
+export type GananciasRealizadas = {
+  cuenta_id: number;
+  ganancias_por_anio: GananciaRealizada[];
+};
 export type GroupMember = { name: string; contributed: number; contributedUsd: number };
 export type Group = { id: string; name: string; code: string; members: GroupMember[]; cash: number; holdings: Holding[] };
 export type DolarQuotes = { mep: number | null; ccl: number | null };
@@ -95,6 +100,9 @@ export async function deleteFavorite(inversorId: number, activoId: number): Prom
 }
 
 export async function getCuenta(inversorId: number): Promise<Cuenta> { return request(`/api/inversores/${inversorId}/cuenta`); }
+export async function getGananciasRealizadas(cuentaId: number): Promise<GananciasRealizadas> {
+  return request(`/api/cuentas/${cuentaId}/ganancias-realizadas`);
+}
 export async function getAssets(): Promise<Asset[]> { return request("/api/market/assets"); }
 export async function getHistory(symbol: string): Promise<HistoryPoint[]> { return request(`/api/market/assets/${encodeURIComponent(symbol)}/history`); }
 export async function getDolarQuotes(): Promise<DolarQuotes> { return request("/api/market/dolar"); }

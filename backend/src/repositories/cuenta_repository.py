@@ -45,20 +45,23 @@ class CuentaRepository:
             .all()
         )
 
-    def realized_gains_by_year(self, cuenta_id: int) -> list[tuple[int, object]]:
+    def realized_gains_by_year(self, cuenta_id: int) -> list[tuple[int, str, object]]:
         from sqlalchemy import extract, func
+        from src.db.models.activos_model import Activo
 
         return (
             self.db.query(
                 extract("year", Operacion.fecha).label("anio"),
+                Activo.moneda.label("moneda"),
                 func.coalesce(func.sum(Operacion.resultado_realizado), 0),
             )
+            .join(Activo, Activo.id == Operacion.activo_id)
             .filter(
                 Operacion.cuenta_id == cuenta_id,
                 Operacion.tipo == "venta",
                 Operacion.estado == "ejecutada",
             )
-            .group_by(extract("year", Operacion.fecha))
+            .group_by(extract("year", Operacion.fecha), Activo.moneda)
             .order_by(extract("year", Operacion.fecha))
             .all()
         )

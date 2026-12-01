@@ -195,3 +195,7 @@ class BrokerHUIntegrationTests(unittest.TestCase):
             ganancias["ganancias_por_anio"][0]["resultado_realizado"],
             Decimal("19.4"),
         )
+        self.assertEqual(
+            ganancias["ganancias_por_anio"][0]["moneda"],
+            "ARS",
+        )

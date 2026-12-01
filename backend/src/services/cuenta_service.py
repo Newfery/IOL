@@ -43,6 +43,7 @@ class CarteraResponse(TypedDict):
 
 class GananciaAnual(TypedDict):
     anio: int
+    moneda: str
     resultado_realizado: Decimal
 
 
@@ -161,8 +162,12 @@ class CuentaService:
         if self.repo.find_by_id(cuenta_id) is None:
             return None
         ganancias: list[GananciaAnual] = [
-            {"anio": int(anio), "resultado_realizado": Decimal(str(total))}
-            for anio, total in self.repo.realized_gains_by_year(cuenta_id)
+            {
+                "anio": int(anio),
+                "moneda": str(moneda),
+                "resultado_realizado": Decimal(str(total)),
+            }
+            for anio, moneda, total in self.repo.realized_gains_by_year(cuenta_id)
         ]
         return {
             "cuenta_id": cuenta_id,
