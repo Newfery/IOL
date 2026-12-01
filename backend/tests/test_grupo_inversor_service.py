@@ -82,6 +82,17 @@ class GrupoInversorServiceTests(unittest.TestCase):
         with self.assertRaises(ConflictError):
             self.service.delete(self.grupo.id, self.lider.id)
 
+    def test_integrante_puede_salir_del_grupo(self):
+        self.service.create(
+            CreateGrupoInversorDTO(
+                grupo_id=self.grupo.id,
+                inversor_id=self.integrante.id,
+            )
+        )
+
+        self.assertTrue(self.service.delete(self.grupo.id, self.integrante.id))
+        self.assertIsNone(self.service.get_by_id(self.grupo.id, self.integrante.id))
+
     def test_rechaza_grupo_o_inversor_inexistente(self):
         with self.assertRaises(NotFoundError):
             self.service.create(

@@ -20,6 +20,7 @@ from src.middlewares.auth_middleware import (
 from src.routers import (
     activos_router,
     cuenta_router,
+    dashboard_router,
     inversor_router,
     movimiento_router,
     operacion_router,
@@ -152,6 +153,8 @@ class SensitiveRoutesAuthorizationTests(unittest.TestCase):
 
     def test_sensitive_routes_declare_authentication_dependencies(self):
         protected_routes = (
+            (dashboard_router.router, "DELETE", "/grupos/{group_id}/integrantes/me", get_current_inversor),
+            (dashboard_router.router, "POST", "/grupos/{group_id}/retiros", get_current_inversor),
             (cuenta_router.router, "POST", "/cuentas/", get_current_admin),
             (cuenta_router.router, "GET", "/cuentas/", get_current_admin),
             (cuenta_router.router, "POST", "/cuentas/{cuenta_id}/mep", get_current_inversor),

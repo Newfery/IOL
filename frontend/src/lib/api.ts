@@ -69,8 +69,19 @@ export type GananciasRealizadas = {
   cuenta_id: number;
   ganancias_por_anio: GananciaRealizada[];
 };
-export type GroupMember = { name: string; contributed: number; contributedUsd: number };
+export type GroupMember = {
+  id: number;
+  name: string;
+  contributed: number;
+  contributedUsd: number;
+  participation: number;
+};
 export type Group = { id: string; name: string; code: string; members: GroupMember[]; cash: number; holdings: Holding[] };
+export type GroupWithdrawal = {
+  amount: number;
+  percentage: number;
+  remaining_percentage: number;
+};
 export type DolarQuotes = { mep: number | null; ccl: number | null };
 export type CreateMovimientoRequest = {
   cuenta_id: number;
@@ -164,13 +175,30 @@ export async function placeOrder(order: Order): Promise<OrderExecution> { return
 export async function getGroups(): Promise<Group[]> { return request("/api/grupos"); }
 export async function createGroup(nombre: string, password: string): Promise<Group> { return request("/api/grupos", { method: "POST", body: JSON.stringify({ nombre, password }) }); }
 export async function joinGroup(nombre: string, password: string): Promise<Group> { return request("/api/grupos/unirse", { method: "POST", body: JSON.stringify({ nombre, password }) }); }
+export async function leaveGroup(groupId: string): Promise<void> {
+  return request(`/api/grupos/${groupId}/integrantes/me`, { method: "DELETE" });
+}
 export async function contributeToGroup(groupId: string, monto: number, moneda: Moneda = "ARS"): Promise<Group> {
   return request(`/api/grupos/${groupId}/aportes`, {
     method: "POST",
     body: JSON.stringify({ monto, moneda }),
   });
 }
-export async function groupBuy(groupId: string, ticker: string, cantidad: number): Promise<Group> { return request(`/api/grupos/${groupId}/operaciones`, { method: "POST", body: JSON.stringify({ ticker, cantidad }) }); }
+export async function withdrawGroupShare(groupId: string): Promise<GroupWithdrawal> {
+  return request(`/api/grupos/${groupId}/retiros`, { method: "POST" });
+}
+export async function groupBuy(groupId: string, ticker: string, cantidad: number): Promise<Group> {
+  return request(`/api/grupos/${groupId}/operaciones`, {
+    method: "POST",
+    body: JSON.stringify({ ticker, cantidad, side: "buy" }),
+  });
+}
+export async function groupSell(groupId: string, ticker: string, cantidad: number): Promise<Group> {
+  return request(`/api/grupos/${groupId}/operaciones`, {
+    method: "POST",
+    body: JSON.stringify({ ticker, cantidad, side: "sell" }),
+  });
+}
 
 export type ActivityItem = { id: number; date: string; kind: string; description: string; currency: Moneda; amount: number; commission: number; status: string };
 export async function getActivity(): Promise<ActivityItem[]> { return request("/api/account/activity"); }

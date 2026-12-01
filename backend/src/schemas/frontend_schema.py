@@ -31,3 +31,4 @@ class GroupContributionRequest(BaseModel):
 class GroupOperationRequest(BaseModel):
     ticker: str = Field(min_length=1, max_length=20)
     cantidad: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
+    side: Literal["buy", "sell"] = "buy"

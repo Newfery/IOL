@@ -1,4 +1,4 @@
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, text
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, Numeric, text
 
 from src.db.connection import Base
 
@@ -29,3 +29,4 @@ class GrupoInversor(Base):
         nullable=False,
         server_default=text("CURRENT_TIMESTAMP"),
     )
+    participacion = Column(Numeric(18, 8), nullable=True)

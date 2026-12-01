@@ -163,6 +163,10 @@ Desde el inicio de sesión, el usuario solicita un código por correo, lo valida
 y establece una contraseña nueva. Los códigos vencen a los 10 minutos y tienen
 un máximo de cinco intentos.
 
+Para habilitar la participación proporcional de los integrantes de grupos en
+instalaciones existentes, aplicar
+[`019_group_member_participation.sql`](src/db/migrations/019_group_member_participation.sql).
+
 El frontend usa además `POST /api/auth/login` (devuelve `token` e `inversor`) y
 rutas de mercado, cuenta, cartera, órdenes y grupos bajo `/api`. Los aportes
 grupales aceptan ARS o USD: se debitan de la moneda elegida, el pozo se acredita

@@ -26,6 +26,7 @@ from src.schemas.frontend_schema import (
     GroupOperationRequest,
     OrderRequest,
 )
+from src.services.grupo_inversor_service import GrupoInversorService
 from src.services.operacion_service import OperacionService
 from src.services.dolar_service import DolarQuoteError, DolarQuoteService
 from src.services.data912_service import (
@@ -46,6 +47,7 @@ from src.utils.hash import hash_password, verify_password
 router = APIRouter(tags=["frontend"])
 logger = logging.getLogger(__name__)
 MIN_BOND_HISTORY_POINTS = 3
+PARTICIPATION_QUANTUM = Decimal("0.00000001")
 
 
 def _merge_history(
@@ -81,6 +83,30 @@ def _has_sufficient_bond_history(history: list[dict[str, str | float]]) -> bool:
     return _count_valid_bond_candles(history) >= MIN_BOND_HISTORY_POINTS
 
 
+def _group_participation_shares(
+    memberships: list[tuple[GrupoInversor, Inversor]],
+    contributions: dict[int, Decimal],
+) -> dict[int, float]:
+    if any(membership.participacion is not None for membership, _ in memberships):
+        stakes = {
+            membership.inversor_id: Decimal(str(membership.participacion or 0))
+            for membership, _ in memberships
+        }
+    else:
+        stakes = {
+            membership.inversor_id: Decimal(str(contributions.get(membership.inversor_id, 0)))
+            for membership, _ in memberships
+        }
+
+    total_stake = sum(stakes.values(), Decimal("0"))
+    if total_stake <= 0:
+        return {member_id: 0.0 for member_id in stakes}
+    return {
+        member_id: float(stake / total_stake)
+        for member_id, stake in stakes.items()
+    }
+
+
 def _group_payload(db: Session, group: GrupoDeInversion) -> dict:
     memberships = db.query(GrupoInversor, Inversor).join(
         Inversor, Inversor.id == GrupoInversor.inversor_id
@@ -97,6 +123,13 @@ def _group_payload(db: Session, group: GrupoDeInversion) -> dict:
         .group_by(AporteGrupo.inversor_id)
         .all()
     )
+    participation_shares = _group_participation_shares(
+        memberships,
+        {
+            membership.inversor_id: Decimal(str(totals.get(membership.inversor_id, 0)))
+            for membership, _ in memberships
+        },
+    )
     holdings = db.query(TenenciaGrupo, Activo).join(
         Activo, Activo.id == TenenciaGrupo.activo_id
     ).filter(TenenciaGrupo.grupo_id == group.id).all()
@@ -104,9 +137,11 @@ def _group_payload(db: Session, group: GrupoDeInversion) -> dict:
         "id": str(group.id), "name": group.nombre, "code": group.codigo_union,
         "cash": float(group.plata_disponible),
         "members": [{
+            "id": investor.id,
             "name": investor.nombre,
             "contributed": float(totals.get(investor.id, 0)),
             "contributedUsd": float(usd_totals.get(investor.id, 0)),
+            "participation": participation_shares.get(investor.id, 0),
         }
                     for _, investor in memberships],
         "holdings": [{"symbol": asset.ticker, "qty": float(holding.cantidad),
@@ -298,6 +333,79 @@ def _dolar_rate(
         return None
 
 
+def _group_equity_ars(db: Session, group: GrupoDeInversion) -> Decimal:
+    holdings = (
+        db.query(TenenciaGrupo, Activo)
+        .join(Activo, Activo.id == TenenciaGrupo.activo_id)
+        .filter(TenenciaGrupo.grupo_id == group.id)
+        .all()
+    )
+    mep = None
+    if any(str(asset.moneda) == "USD" for _, asset in holdings):
+        mep = _dolar_rate(db, None, "AL30", "AL30D", "mep")
+        if mep is None or mep <= 0:
+            raise HTTPException(
+                status_code=503,
+                detail="No hay una cotización MEP disponible para calcular la participación del grupo",
+            )
+
+    equity = Decimal(str(group.plata_disponible))
+    for holding, asset in holdings:
+        value = Decimal(str(holding.cantidad)) * Decimal(str(asset.precio_actual))
+        if str(asset.moneda) == "USD":
+            value *= Decimal(str(mep))
+        equity += value
+    if equity <= 0:
+        raise HTTPException(status_code=400, detail="El valor actual del grupo no es positivo")
+    return equity
+
+
+def _rebalance_group_participations(
+    db: Session,
+    group: GrupoDeInversion,
+    memberships: list[GrupoInversor],
+) -> Decimal:
+    if any(member.participacion is not None for member in memberships):
+        previous_stakes = {
+            member.inversor_id: Decimal(str(member.participacion or 0))
+            for member in memberships
+        }
+    else:
+        member_ids = [member.inversor_id for member in memberships]
+        previous_stakes = dict(
+            db.query(
+                AporteGrupo.inversor_id,
+                func.coalesce(func.sum(AporteGrupo.monto), 0),
+            )
+            .filter(
+                AporteGrupo.grupo_id == group.id,
+                AporteGrupo.inversor_id.in_(member_ids),
+            )
+            .group_by(AporteGrupo.inversor_id)
+            .all()
+        )
+        previous_stakes = {
+            member_id: Decimal(str(previous_stakes.get(member_id, 0)))
+            for member_id in member_ids
+        }
+
+    total_previous_stakes = sum(previous_stakes.values(), Decimal("0"))
+    if total_previous_stakes <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Necesitás tener aportes registrados para retirar tu parte",
+        )
+
+    equity = _group_equity_ars(db, group)
+    for member in memberships:
+        stake = previous_stakes.get(member.inversor_id, Decimal("0"))
+        member.participacion = (equity * stake / total_previous_stakes).quantize(
+            PARTICIPATION_QUANTUM,
+            rounding=ROUND_HALF_UP,
+        )
+    return equity
+
+
 @router.get("/inversores/{inversor_id}/cuenta")
 def account_for_inversor(inversor_id: int, db: Session = Depends(get_db),
                          current: Inversor = Depends(get_current_inversor)):
@@ -478,6 +586,16 @@ def join_group(payload: GroupCredentialsRequest, db: Session = Depends(get_db), 
     return _group_payload(db, group)
 
 
+@router.delete("/grupos/{group_id}/integrantes/me", status_code=status.HTTP_204_NO_CONTENT)
+def leave_group(
+    group_id: int,
+    db: Session = Depends(get_db),
+    current: Inversor = Depends(get_current_inversor),
+):
+    if not GrupoInversorService(db).delete(group_id, current.id):
+        raise HTTPException(status_code=404, detail="No pertenecés al grupo")
+
+
 @router.post("/grupos/{group_id}/aportes")
 def contribute_group(group_id: int, payload: GroupContributionRequest, db: Session = Depends(get_db), current: Inversor = Depends(get_current_inversor)):
     amount = payload.monto
@@ -489,6 +607,22 @@ def contribute_group(group_id: int, payload: GroupContributionRequest, db: Sessi
     if amount <= 0: raise HTTPException(status_code=422, detail="El aporte debe ser mayor a cero")
     if account is not None:
         OperacionService.acreditar_liquidaciones_vencidas(db, account)
+    group = (
+        db.query(GrupoDeInversion)
+        .filter(GrupoDeInversion.id == group_id)
+        .with_for_update()
+        .first()
+    )
+    if group is None:
+        raise NotFoundError("Grupo no encontrado")
+    if db.get(GrupoInversor, (group_id, current.id)) is None:
+        raise HTTPException(status_code=403, detail="No pertenecés al grupo")
+    account = (
+        db.query(Cuenta)
+        .filter(Cuenta.inversor_id == current.id)
+        .with_for_update()
+        .first()
+    )
     account_balance = (
         Decimal(str(account.saldo_ars if payload.moneda == "ARS" else account.saldo_usd))
         if account is not None
@@ -514,6 +648,21 @@ def contribute_group(group_id: int, payload: GroupContributionRequest, db: Sessi
             rounding=ROUND_HALF_UP,
         )
     try:
+        memberships = (
+            db.query(GrupoInversor)
+            .filter(GrupoInversor.grupo_id == group_id)
+            .order_by(GrupoInversor.inversor_id)
+            .with_for_update()
+            .all()
+        )
+        if any(member.participacion is not None for member in memberships):
+            _rebalance_group_participations(db, group, memberships)
+            current_membership = next(
+                member for member in memberships if member.inversor_id == current.id
+            )
+            current_membership.participacion = (
+                Decimal(str(current_membership.participacion or 0)) + credited_ars
+            ).quantize(PARTICIPATION_QUANTUM, rounding=ROUND_HALF_UP)
         if payload.moneda == "ARS":
             account.saldo_ars = account_balance - amount
         else:
@@ -533,10 +682,111 @@ def contribute_group(group_id: int, payload: GroupContributionRequest, db: Sessi
     return _group_payload(db, group)
 
 
+@router.post("/grupos/{group_id}/retiros")
+def withdraw_group_share(
+    group_id: int,
+    db: Session = Depends(get_db),
+    current: Inversor = Depends(get_current_inversor),
+):
+    group = (
+        db.query(GrupoDeInversion)
+        .filter(GrupoDeInversion.id == group_id)
+        .with_for_update()
+        .first()
+    )
+    if group is None:
+        raise NotFoundError("Grupo no encontrado")
+
+    memberships = (
+        db.query(GrupoInversor)
+        .filter(GrupoInversor.grupo_id == group_id)
+        .order_by(GrupoInversor.inversor_id)
+        .with_for_update()
+        .all()
+    )
+    if not any(member.inversor_id == current.id for member in memberships):
+        raise HTTPException(status_code=403, detail="No pertenecés al grupo")
+
+    account = (
+        db.query(Cuenta)
+        .filter(Cuenta.inversor_id == current.id)
+        .with_for_update()
+        .first()
+    )
+    if account is None:
+        raise NotFoundError("Cuenta no encontrada")
+
+    available_cash = Decimal(str(group.plata_disponible))
+    if available_cash <= 0:
+        raise HTTPException(status_code=400, detail="No hay efectivo disponible en el pozo")
+
+    try:
+        _rebalance_group_participations(db, group, memberships)
+        total_stake = sum(
+            (Decimal(str(member.participacion or 0)) for member in memberships),
+            Decimal("0"),
+        )
+        current_membership = next(
+            member for member in memberships if member.inversor_id == current.id
+        )
+        own_stake = Decimal(str(current_membership.participacion or 0))
+        if total_stake <= 0 or own_stake <= 0:
+            raise HTTPException(
+                status_code=400,
+                detail="No tenés participación disponible para retirar",
+            )
+        percentage = (
+            own_stake * Decimal("100") / total_stake
+        ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        amount = OperacionService._dinero(
+            available_cash * own_stake / total_stake
+        )
+        if amount <= 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Tu parte del efectivo disponible es menor a $0,01",
+            )
+        if amount > own_stake:
+            raise HTTPException(
+                status_code=409,
+                detail="El retiro supera el valor de tu participación actual",
+            )
+
+        current_membership.participacion = (
+            own_stake - amount
+        ).quantize(PARTICIPATION_QUANTUM, rounding=ROUND_HALF_UP)
+        remaining_stake = total_stake - amount
+        if remaining_stake > 0:
+            remaining_percentage = (
+                Decimal(str(current_membership.participacion or 0))
+                * Decimal("100")
+                / remaining_stake
+            ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        else:
+            remaining_percentage = Decimal("0")
+        group.plata_disponible = available_cash - amount
+        account.saldo_ars = Decimal(str(account.saldo_ars)) + amount
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    return {
+        "amount": float(amount),
+        "percentage": float(percentage),
+        "remaining_percentage": float(remaining_percentage),
+    }
+
+
 @router.post("/grupos/{group_id}/operaciones")
 def group_operation(group_id: int, payload: GroupOperationRequest, db: Session = Depends(get_db), current: Inversor = Depends(get_current_inversor)):
     OperacionService.verificar_horario()
-    group = db.get(GrupoDeInversion, group_id)
+    group = (
+        db.query(GrupoDeInversion)
+        .filter(GrupoDeInversion.id == group_id)
+        .with_for_update()
+        .first()
+    )
     if group is None: raise NotFoundError("Grupo no encontrado")
     if db.get(GrupoInversor, (group_id, current.id)) is None:
         raise HTTPException(status_code=403, detail="No pertenecés al grupo")
@@ -547,6 +797,42 @@ def group_operation(group_id: int, payload: GroupOperationRequest, db: Session =
     if quantity <= 0: raise HTTPException(status_code=422, detail="La cantidad debe ser mayor a cero")
     price = Decimal(str(asset.precio_actual))
     gross = quantity * price
+    if payload.side == "sell":
+        holding = (
+            db.query(TenenciaGrupo)
+            .filter_by(grupo_id=group_id, activo_id=asset.id)
+            .with_for_update()
+            .first()
+        )
+        if holding is None or Decimal(str(holding.cantidad)) < quantity:
+            raise HTTPException(
+                status_code=400,
+                detail="El grupo no tiene suficientes unidades para vender",
+            )
+        gross_ars = gross
+        if str(asset.moneda) == "USD":
+            mep = _dolar_rate(db, None, "AL30", "AL30D", "mep")
+            if mep is None or mep <= 0:
+                raise HTTPException(
+                    status_code=503,
+                    detail="No hay una cotización MEP disponible para vender este activo",
+                )
+            gross_ars *= Decimal(str(mep))
+        net_ars = OperacionService._dinero(gross_ars * Decimal("0.995"))
+        try:
+            remaining_quantity = Decimal(str(holding.cantidad)) - quantity
+            if remaining_quantity == 0:
+                db.delete(holding)
+            else:
+                holding.cantidad = remaining_quantity
+            group.plata_disponible = Decimal(str(group.plata_disponible)) + net_ars
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        db.refresh(group)
+        return _group_payload(db, group)
+
     gross_ars = gross
     if str(asset.moneda) == "USD":
         mep = _dolar_rate(db, None, "AL30", "AL30D", "mep")

@@ -182,6 +182,7 @@ CREATE TABLE grupo_inversor (
     grupo_id INT NOT NULL,
     inversor_id INT NOT NULL,
     fecha_union TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    participacion NUMERIC(18, 8),
 
     PRIMARY KEY (grupo_id, inversor_id),
 
