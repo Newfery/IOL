@@ -24,6 +24,12 @@ Estructura base de un proyecto en capas (routers, services, repositories, models
 
 ## Setup
 
+En Windows, ejecutá `..\start-dev.bat` para iniciar el backend y el frontend.
+El script crea el entorno virtual e instala las dependencias que falten; si no
+hay Python, intenta instalar Python 3.12 con `winget`. También descarga Node.js
+en `.local-node` e instala las dependencias del frontend. Se necesita conexión
+a internet para las descargas e instalaciones.
+
 ```bash
 cd .\backend\
 python -m venv venv
