@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -8,22 +10,46 @@ from src.middlewares.auth_middleware import (
     get_current_inversor,
     require_inversor_owner,
 )
-from src.schemas.inversor_schema import CreateInversorSchema, UpdateInversorSchema
+from src.schemas.inversor_schema import (
+    CreateInversorSchema,
+    UpdateInversorSchema,
+    VerifyInversorSchema,
+)
+from src.services.email_service import EmailConfigurationError, EmailDeliveryError
 from src.services.inversor_service import InversorService
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/inversores", tags=["inversores"])
 
 
-@router.post("/", response_model=InversorResponseDTO, status_code=status.HTTP_201_CREATED)
+@router.post("/", status_code=status.HTTP_202_ACCEPTED)
 def create_inversor(payload: CreateInversorSchema, db: Session = Depends(get_db)):
-    """Valida con Schema, arma DTO y llama al service."""
     dto = CreateInversorDTO(**payload.model_dump())
-    if InversorService(db).get_by_email(dto.email) is not None:
+    try:
+        InversorService(db).start_registration(dto)
+    except EmailConfigurationError as exc:
+        logger.error("El envío del correo de registro no está configurado")
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Este 'email' ya está en uso"
-        )
-    return InversorService(db).create(dto)
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Falta configurar el correo del servidor. Configurá Gmail en "
+                "backend/.env y reiniciá el backend."
+            ),
+        ) from exc
+    except EmailDeliveryError as exc:
+        logger.exception("No se pudo enviar el correo con el código de registro")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No se pudo enviar el correo de verificación. Intentá nuevamente más tarde.",
+        ) from exc
+    return {"message": "Te enviamos un código de verificación a tu correo."}
+
+
+@router.post("/verify", response_model=InversorResponseDTO, status_code=status.HTTP_201_CREATED)
+def verify_inversor(
+    payload: VerifyInversorSchema, db: Session = Depends(get_db)
+):
+    return InversorService(db).verify_registration(payload.email, payload.code)
 
 
 @router.get("/{inversor_id}", response_model=InversorResponseDTO)

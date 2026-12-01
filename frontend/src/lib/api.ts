@@ -89,10 +89,46 @@ export async function login(email: string, password: string): Promise<{ token: s
   return { token, inversor: result.inversor };
 }
 
-export async function registerInvestor(investor: RegisterInvestorRequest): Promise<Inversor> {
+export async function requestPasswordReset(email: string): Promise<{ message: string }> {
+  return request("/api/auth/password-reset/request", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function verifyPasswordResetCode(
+  email: string,
+  code: string,
+): Promise<{ reset_token: string }> {
+  return request("/api/auth/password-reset/verify", {
+    method: "POST",
+    body: JSON.stringify({ email, code }),
+  });
+}
+
+export async function completePasswordReset(
+  resetToken: string,
+  newPassword: string,
+): Promise<{ message: string }> {
+  return request("/api/auth/password-reset/complete", {
+    method: "POST",
+    body: JSON.stringify({ reset_token: resetToken, new_password: newPassword }),
+  });
+}
+
+export async function startInvestorRegistration(
+  investor: RegisterInvestorRequest,
+): Promise<{ message: string }> {
   return request("/api/inversores/", {
     method: "POST",
     body: JSON.stringify(investor),
+  });
+}
+
+export async function verifyInvestorRegistration(email: string, code: string): Promise<Inversor> {
+  return request("/api/inversores/verify", {
+    method: "POST",
+    body: JSON.stringify({ email, code }),
   });
 }
 

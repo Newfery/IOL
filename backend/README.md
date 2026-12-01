@@ -149,6 +149,20 @@ La migración conserva los inversores actuales sin asignarles contraseñas.
 Configurar `PASSWORD_FINGERPRINT_SECRET` con un secreto estable y distinto de
 `JWT_SECRET`; si se omite, se deriva del `JWT_SECRET` configurado.
 
+Para habilitar el registro con verificación de correo, aplicar
+[`017_pending_registration.sql`](src/db/migrations/017_pending_registration.sql)
+y configurar Gmail por SMTP en `backend/.env`: `SMTP_HOST=smtp.gmail.com`,
+`SMTP_PORT=587`, `SMTP_USERNAME=<cuenta Gmail>`, `SMTP_USE_TLS=true`,
+`SMTP_PASSWORD=<contraseña de aplicación de Google>` y
+`EMAIL_FROM="Invertix <cuenta Gmail>"`. La cuenta necesita la verificación en
+dos pasos y una contraseña de aplicación; no uses la contraseña normal.
+
+Para habilitar la recuperación de contraseña en instalaciones existentes,
+aplicar [`018_password_reset.sql`](src/db/migrations/018_password_reset.sql).
+Desde el inicio de sesión, el usuario solicita un código por correo, lo valida
+y establece una contraseña nueva. Los códigos vencen a los 10 minutos y tienen
+un máximo de cinco intentos.
+
 El frontend usa además `POST /api/auth/login` (devuelve `token` e `inversor`) y
 rutas de mercado, cuenta, cartera, órdenes y grupos bajo `/api`. Los aportes
 grupales aceptan ARS o USD: se debitan de la moneda elegida, el pozo se acredita

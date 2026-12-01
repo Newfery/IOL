@@ -18,6 +18,7 @@ class InversorRepository:
         perfil_riesgo: str,
         password_hash: str,
         password_fingerprint: str,
+        commit: bool = True,
     ) -> Inversor:
         inversor = Inversor(
             nombre=nombre,
@@ -37,8 +38,9 @@ class InversorRepository:
                 saldo_usd=0,
             )
         )
-        self.db.commit()
-        self.db.refresh(inversor)
+        if commit:
+            self.db.commit()
+            self.db.refresh(inversor)
         return inversor
 
     def get_by_id(self, inversor_id: int) -> Inversor | None:
@@ -63,6 +65,21 @@ class InversorRepository:
         self.db.add(inversor)
         self.db.commit()
         self.db.refresh(inversor)
+        return inversor
+
+    def update_password(
+        self,
+        inversor: Inversor,
+        password_hash: str,
+        password_fingerprint: str,
+        commit: bool = True,
+    ) -> Inversor:
+        inversor.password_hash = password_hash
+        inversor.password_fingerprint = password_fingerprint
+        self.db.add(inversor)
+        if commit:
+            self.db.commit()
+            self.db.refresh(inversor)
         return inversor
 
     def delete(self, inversor: Inversor) -> None:

@@ -210,3 +210,25 @@ CREATE TABLE tenencia_grupo (
     CONSTRAINT chk_tenencia_grupo_cantidad CHECK (cantidad > 0),
     CONSTRAINT chk_tenencia_grupo_precio CHECK (precio_promedio >= 0)
 );
+
+CREATE TABLE pending_registration (
+    email VARCHAR(255) PRIMARY KEY,
+    nombre VARCHAR NOT NULL,
+    cuit VARCHAR(11) NOT NULL,
+    perfil_riesgo VARCHAR NOT NULL
+        CHECK (perfil_riesgo IN ('conservador', 'moderado', 'agresivo')),
+    password_hash VARCHAR NOT NULL,
+    password_fingerprint VARCHAR(64) NOT NULL,
+    verification_code_hash VARCHAR(64) NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+
+CREATE TABLE password_reset_challenge (
+    email VARCHAR(255) PRIMARY KEY,
+    verification_code_hash VARCHAR(64),
+    reset_token_hash VARCHAR(64),
+    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    verified_at TIMESTAMP WITH TIME ZONE
+);

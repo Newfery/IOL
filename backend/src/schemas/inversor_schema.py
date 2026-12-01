@@ -16,6 +16,11 @@ class CreateInversorSchema(BaseModel):
         return password
 
 
+class VerifyInversorSchema(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
 class UpdateInversorSchema(BaseModel):
     nombre: str | None = Field(default=None, min_length=2)
     email: EmailStr | None = None

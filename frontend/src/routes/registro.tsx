@@ -1,6 +1,10 @@
 import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
-import { registerInvestor, type PerfilRiesgo } from "@/lib/api";
+import {
+  startInvestorRegistration,
+  verifyInvestorRegistration,
+  type PerfilRiesgo,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/registro")({
@@ -25,6 +29,8 @@ function Register() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [created, setCreated] = useState(false);
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [verificationCode, setVerificationCode] = useState("");
 
   if (ready && user) return <Navigate to="/" replace />;
 
@@ -38,16 +44,30 @@ function Register() {
 
     setLoading(true);
     try {
-      await registerInvestor({
+      await startInvestorRegistration({
         nombre: nombre.trim(),
         email: email.trim(),
         cuit,
         perfil_riesgo: perfilRiesgo,
         password,
       });
+      setVerificationSent(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "No se pudo enviar el código.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function verifyCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      await verifyInvestorRegistration(email.trim(), verificationCode);
       setCreated(true);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "No se pudo crear la cuenta.");
+      setError(reason instanceof Error ? reason.message : "No se pudo verificar el correo.");
     } finally {
       setLoading(false);
     }
@@ -76,10 +96,62 @@ function Register() {
               Ir a iniciar sesión
             </button>
           </div>
+        ) : verificationSent ? (
+          <form onSubmit={verifyCode} className="space-y-4">
+            <p className="text-center text-sm text-muted-foreground">
+              Enviamos un código de 6 dígitos a <strong>{email.trim()}</strong>. Vence en 10
+              minutos.
+            </p>
+            <div>
+              <label htmlFor="register-verification-code" className="text-xs text-muted-foreground">
+                Código de verificación
+              </label>
+              <input
+                id="register-verification-code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                minLength={6}
+                maxLength={6}
+                required
+                value={verificationCode}
+                onChange={(event) =>
+                  setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+                }
+                className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-center tracking-[0.4em]"
+              />
+            </div>
+            {error && (
+              <p role="alert" className="text-sm text-loss">
+                {error}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-md bg-primary py-2 font-semibold text-primary-foreground disabled:opacity-60"
+            >
+              {loading ? "Verificando..." : "Verificar y crear cuenta"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setVerificationSent(false);
+                setVerificationCode("");
+                setError("");
+              }}
+              className="w-full text-sm text-primary hover:underline"
+            >
+              Volver al registro
+            </button>
+          </form>
         ) : (
           <form onSubmit={submit} className="space-y-4">
             <div>
-              <label htmlFor="register-name" className="text-xs text-muted-foreground">Nombre y apellido</label>
+              <label htmlFor="register-name" className="text-xs text-muted-foreground">
+                Nombre y apellido
+              </label>
               <input
                 id="register-name"
                 autoComplete="name"
@@ -91,7 +163,9 @@ function Register() {
               />
             </div>
             <div>
-              <label htmlFor="register-email" className="text-xs text-muted-foreground">Email</label>
+              <label htmlFor="register-email" className="text-xs text-muted-foreground">
+                Email
+              </label>
               <input
                 id="register-email"
                 type="email"
@@ -103,7 +177,9 @@ function Register() {
               />
             </div>
             <div>
-              <label htmlFor="register-cuit" className="text-xs text-muted-foreground">CUIT (11 dígitos, sin guiones)</label>
+              <label htmlFor="register-cuit" className="text-xs text-muted-foreground">
+                CUIT (11 dígitos, sin guiones)
+              </label>
               <input
                 id="register-cuit"
                 type="text"
@@ -119,7 +195,9 @@ function Register() {
               />
             </div>
             <div>
-              <label htmlFor="register-risk" className="text-xs text-muted-foreground">Perfil de riesgo</label>
+              <label htmlFor="register-risk" className="text-xs text-muted-foreground">
+                Perfil de riesgo
+              </label>
               <select
                 id="register-risk"
                 value={perfilRiesgo}
@@ -137,7 +215,9 @@ function Register() {
               </select>
             </div>
             <div>
-              <label htmlFor="register-password" className="text-xs text-muted-foreground">Contraseña (mínimo 8 caracteres)</label>
+              <label htmlFor="register-password" className="text-xs text-muted-foreground">
+                Contraseña (mínimo 8 caracteres)
+              </label>
               <input
                 id="register-password"
                 type="password"
@@ -151,7 +231,9 @@ function Register() {
               />
             </div>
             <div>
-              <label htmlFor="register-confirm-password" className="text-xs text-muted-foreground">Repetir contraseña</label>
+              <label htmlFor="register-confirm-password" className="text-xs text-muted-foreground">
+                Repetir contraseña
+              </label>
               <input
                 id="register-confirm-password"
                 type="password"
@@ -162,13 +244,17 @@ function Register() {
                 className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2"
               />
             </div>
-            {error && <p role="alert" className="text-sm text-loss">{error}</p>}
+            {error && (
+              <p role="alert" className="text-sm text-loss">
+                {error}
+              </p>
+            )}
             <button
               type="submit"
               disabled={loading}
               className="w-full rounded-md bg-primary py-2 font-semibold text-primary-foreground disabled:opacity-60"
             >
-              {loading ? "Creando cuenta..." : "Crear cuenta"}
+              {loading ? "Enviando código..." : "Crear cuenta"}
             </button>
             <p className="text-center text-sm text-muted-foreground">
               ¿Ya tenés cuenta?{" "}
