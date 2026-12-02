@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from sqlalchemy.exc import SQLAlchemyError
 
 from src.middlewares.error_middleware import app_error_handler
 from src.config.env import settings
@@ -51,9 +52,13 @@ async def _refresh_data912_periodically(startup_task: asyncio.Task[None]) -> Non
 
 
 async def _refresh_finnhub_periodically() -> None:
+    refresh_existing = True
     while True:
         try:
-            inserted, updated = await asyncio.to_thread(sync_finnhub_assets)
+            inserted, updated = await asyncio.to_thread(
+                sync_finnhub_assets,
+                refresh_existing=refresh_existing,
+            )
             logger.info(
                 "Sincronización Finnhub: %s nuevos, %s actualizados",
                 inserted,
@@ -63,6 +68,7 @@ async def _refresh_finnhub_periodically() -> None:
             logger.exception("Falló la actualización de activos desde Finnhub")
             await asyncio.sleep(FINNHUB_RETRY_SECONDS)
             continue
+        refresh_existing = False
         if inserted == 0:
             logger.info(
                 "Finnhub no encontró activos nuevos con cotización disponible; "
@@ -70,6 +76,7 @@ async def _refresh_finnhub_periodically() -> None:
                 FINNHUB_REFRESH_SECONDS // 3600,
             )
             await asyncio.sleep(FINNHUB_REFRESH_SECONDS)
+            refresh_existing = True
 
 
 async def _sync_yahoo_assets_on_startup() -> None:

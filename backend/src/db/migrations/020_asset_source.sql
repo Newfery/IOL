@@ -1,0 +1,2 @@
+ALTER TABLE activo
+    ADD COLUMN IF NOT EXISTS fuente VARCHAR(20);
