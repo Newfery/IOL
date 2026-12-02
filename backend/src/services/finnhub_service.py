@@ -65,13 +65,11 @@ def _normalize_ticker(symbol: str, exchange: str) -> str:
 def fetch_finnhub_assets(
     limit: int | None = None,
     excluded_tickers: set[str] | None = None,
-    refresh_tickers: set[str] | None = None,
 ) -> list[FinnhubAsset]:
     max_assets = limit if limit is not None else settings.FINNHUB_MAX_ASSETS
     if max_assets <= 0:
         return []
     excluded = excluded_tickers or set()
-    refresh = refresh_tickers or set()
 
     if not settings.FINNHUB_API_KEY:
         raise FinnhubProviderError("FINNHUB_API_KEY no está configurada")
@@ -88,10 +86,11 @@ def fetch_finnhub_assets(
         )
 
     assets: dict[str, FinnhubAsset] = {}
-    new_assets = 0
     allowed_mics = {"XNAS", "XNYS", "ARCX"}
     quote_errors = 0
     for row in rows:
+        if len(assets) >= max_assets:
+            break
         if not isinstance(row, dict):
             continue
         symbol = row.get("symbol")
@@ -111,8 +110,7 @@ def fetch_finnhub_assets(
         if (
             len(ticker) > 20
             or ticker in assets
-            or (ticker in excluded and ticker not in refresh)
-            or (ticker not in refresh and new_assets >= max_assets)
+            or ticker in excluded
         ):
             continue
         try:
@@ -154,8 +152,6 @@ def fetch_finnhub_assets(
             change=change,
             quote_date=quote_date,
         )
-        if ticker not in refresh:
-            new_assets += 1
     if quote_errors and not assets:
         raise FinnhubProviderError(
             "Finnhub no permitió consultar cotizaciones; se reintentará más tarde"
@@ -163,30 +159,21 @@ def fetch_finnhub_assets(
     return list(assets.values())
 
 
-def sync_finnhub_assets(
-    db: Session | None = None,
-    refresh_existing: bool = True,
-) -> tuple[int, int]:
+def sync_finnhub_assets(db: Session | None = None) -> tuple[int, int]:
     owns_session = db is None
     if owns_session:
         with SessionLocal() as read_session:
-            existing_assets = read_session.query(
-                Activo.ticker,
-                Activo.fuente,
-            ).all()
+            existing_tickers = {
+                ticker
+                for (ticker,) in read_session.query(Activo.ticker).all()
+            }
     else:
-        existing_assets = db.query(Activo.ticker, Activo.fuente).all()
-    existing_tickers = {ticker for ticker, _ in existing_assets}
-    refresh_tickers = {
-        ticker
-        for ticker, source in existing_assets
-        if refresh_existing and source == "finnhub"
-    }
+        existing_tickers = {
+            ticker
+            for (ticker,) in db.query(Activo.ticker).all()
+        }
 
-    assets = fetch_finnhub_assets(
-        excluded_tickers=existing_tickers,
-        refresh_tickers=refresh_tickers,
-    )
+    assets = fetch_finnhub_assets(excluded_tickers=existing_tickers)
     session = db or SessionLocal()
     inserted = 0
     updated = 0
@@ -200,7 +187,6 @@ def sync_finnhub_assets(
                     ticker=quote.ticker,
                     nombre=quote.name,
                     tipo=quote.asset_type,
-                    fuente="finnhub",
                     moneda=quote.currency,
                     precio_actual=quote.price,
                     fecha_cotizacion=quote.quote_date,
@@ -210,8 +196,6 @@ def sync_finnhub_assets(
                 ))
                 inserted += 1
             else:
-                if asset.fuente != "finnhub" or not refresh_existing:
-                    continue
                 asset.nombre = quote.name
                 asset.tipo = quote.asset_type
                 asset.moneda = quote.currency

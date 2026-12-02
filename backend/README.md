@@ -89,10 +89,9 @@ incorpora símbolos con cotización disponible y moneda USD. Configurá
 `FINNHUB_API_KEY` en `backend/.env`; `FINNHUB_MAX_ASSETS` determina el tamaño de
 cada lote (50 por defecto). La API procesa lotes consecutivos en segundo plano,
 con una pausa entre consultas para respetar la cuota gratuita, y omite los
-tickers ya registrados. Los activos incorporados por Finnhub se identifican en
-la columna `fuente` y actualizan su cotización al iniciar el backend y cada seis
-horas; los activos de otros proveedores no se modifican. El progreso queda en la
-tabla `activo`, así que continúa desde ahí después de reiniciar el backend.
+tickers ya registrados. Al no encontrar más símbolos con cotización disponible,
+vuelve a intentarlo cada seis horas. El progreso queda en la tabla `activo`, así
+que continúa desde ahí después de reiniciar el backend.
 
 ### Historial gráfico de CEDEARs
 
@@ -173,13 +172,6 @@ un máximo de cinco intentos.
 Para habilitar la participación proporcional de los integrantes de grupos en
 instalaciones existentes, aplicar
 [`019_group_member_participation.sql`](src/db/migrations/019_group_member_participation.sql).
-
-Para registrar el proveedor de los activos y actualizar los originados por
-Finnhub en instalaciones existentes, aplicar
-[`020_asset_source.sql`](src/db/migrations/020_asset_source.sql). Los activos
-existentes no se atribuyen automáticamente a Finnhub porque la base no conserva
-su proveedor original; la sincronización los identificará a medida que los
-incorpore Finnhub.
 
 El frontend usa además `POST /api/auth/login` (devuelve `token` e `inversor`) y
 rutas de mercado, cuenta, cartera, órdenes y grupos bajo `/api`. Los aportes

@@ -11,7 +11,6 @@ class Activo(Base):
     ticker = Column(String(20), unique=True, nullable=False)
     nombre = Column(String(100), nullable=False)
     tipo = Column(String(10), nullable=False)
-    fuente = Column(String(20), nullable=True)
     moneda = Column(String(3), nullable=False)
     precio_actual = Column(Numeric(15, 6), nullable=False)
     fecha_cotizacion = Column(Date, nullable=True)
